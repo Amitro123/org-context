@@ -319,6 +319,104 @@ class FollowupTests(ScanCase):
         text='jobs:\n  t:\n    steps:\n    - run: |\n        pip install\n        pytest\n'
         self.assertEqual(extract(text)[0],[])
 
+class HonestCoverageTests(ScanCase):
+    """Forms the extractor cannot read are reported, not silently dropped."""
+
+    def test_flow_style_steps_are_reported_unsupported(self):
+        text='jobs:\n  t:\n    steps: [{run: "pip install a"}, {run: "npm i b"}]\n'
+        rows,notes=extract(text)
+        self.assertEqual(rows,[]);self.assertEqual(notes['ci_install_unsupported'],1)
+        rows,notes=extract('jobs:\n  t:\n    steps:\n    - {run: pip install a}\n')
+        self.assertEqual(rows,[])
+        rows,notes=extract('steps: [{script: pip install a}]\n','azure')
+        self.assertEqual(rows,[]);self.assertEqual(notes['ci_install_unsupported'],1)
+
+    def test_flow_style_data_without_commands_is_not_reported(self):
+        rows,notes=extract('jobs:\n  t:\n    steps: []\n    needs: [a, b]\n')
+        self.assertEqual((rows,sum(notes.values())),([],0))
+
+    def test_unterminated_quote_that_hides_installs_is_reported(self):
+        text='jobs:\n  t:\n    steps:\n    - name: "oops\n      run: pip install hidden\n'
+        rows,notes=extract(text)
+        self.assertEqual(rows,[]);self.assertEqual(notes['ci_install_unterminated_scalar'],1)
+        rows,notes=extract('jobs:\n  t:\n    steps:\n    - name: "oops\n      run: echo hi\n')
+        self.assertEqual(sum(notes.values()),0)
+
+    def test_unterminated_reports_reach_the_scan_coverage(self):
+        self.write(GH,'jobs:\n  t:\n    steps:\n    - name: "oops\n      run: pip install hidden\n')
+        result=cli.scan(self.db,self.repo)
+        self.assertEqual(self.omitted(result,GH),{'ci_install_unterminated_scalar':1})
+        self.assertEqual(self.find('hidden'),[])
+
+    def test_keys_with_spaces_keep_the_structure_intact(self):
+        text='jobs:\n  t:\n    steps:\n    - name: x\n      my key: v\n      run: pip install a\n    - run: echo\n      with:\n        Run Tests: pip install ghost\n        run: pip install ghost2\n'
+        self.assertEqual(names(extract(text)[0]),[('python','a','')])
+
+class OpaqueScalarTests(ScanCase):
+    """Round 9: scalar contents stay opaque until the scalar's end is established."""
+    PREFIX='name: example\non: push\njobs:\n  real:\n    runs-on: ubuntu-latest\n    steps:\n'
+
+    def long_scalar(self,quote,filler,close=None):
+        close=close or quote
+        return (self.PREFIX+'    - name: %sAn example\n'%quote+'      filler\n'*filler
+                +'      run: pip install phantom\n      end%s\n      run: pip install real\n'%close)
+
+    def test_long_quoted_scalars_are_never_resumed_inside(self):
+        for quote in ('"',"'"):
+            for filler in (0,1,499,500,501,2000):
+                self.write(GH,self.long_scalar(quote,filler));cli.scan(self.db,self.repo)
+                self.assertEqual(self.find('phantom'),[],(quote,filler))
+                self.assertEqual(len(self.find('real')),1,(quote,filler))
+
+    def test_long_flow_collections_are_never_resumed_inside(self):
+        for opener,closer in (('[',']'),('{','}')):
+            for filler in (499,500,501,2000):
+                key='k: ' if opener=='{' else ''
+                text=(self.PREFIX+'    - name: %s%s1,\n'%(opener,key)+'      filler,\n'*filler
+                      +'      run: pip install phantom ,\n      end%s\n      run: pip install real\n'%closer)
+                self.assertEqual(names(extract(text)[0]),[('python','real','')],(opener,filler))
+
+    def test_unterminated_scalar_at_end_of_file_is_reported_not_guessed(self):
+        text=self.PREFIX+'    - name: "oops\n'+'      filler\n'*600+'      run: pip install phantom\n'
+        rows,notes=extract(text)
+        self.assertEqual(rows,[]);self.assertEqual(notes['ci_install_unterminated_scalar'],1)
+
+    def test_node_properties_before_scalars(self):
+        for props in ('&label ','!!str ','&label !!str ','!!str &label ','!custom ','!<tag:yaml.org,2002:str> '):
+            for quote in ('"',"'"):
+                text=(self.PREFIX+'    - name: %s%sAn example\n      run: pip install phantom\n      end%s\n      run: pip install real\n'%(props,quote,quote))
+                self.assertEqual(names(extract(text)[0]),[('python','real','')],(props,quote))
+
+    def test_node_properties_before_flow_and_blocks(self):
+        text=self.PREFIX+'    - name: &a {k: "x\n      run: pip install phantom\n      y"}\n      run: pip install real\n'
+        self.assertEqual(names(extract(text)[0]),[('python','real','')])
+        text=self.PREFIX+'    - name: !!seq [a,\n      run: pip install phantom]\n      run: pip install real\n'
+        self.assertEqual(names(extract(text)[0]),[('python','real','')])
+        text=self.PREFIX+'    - name: &a |\n        run: pip install phantom\n      run: pip install real\n'
+        self.assertEqual(names(extract(text)[0]),[('python','real','')])
+        text=self.PREFIX+'    - run: !!str |\n        pip install real\n        phantom\n'
+        self.assertEqual(names(extract(text)[0]),[('python','real','')])
+        text=self.PREFIX+'    - run: &cmd pip install real\n'
+        self.assertEqual(names(extract(text)[0]),[('python','real','')])
+
+    def test_properties_on_their_own_line_and_in_items(self):
+        text=self.PREFIX+'    - name: &label\n        "An example\n      run: pip install phantom\n      end"\n      run: pip install real\n'
+        self.assertEqual(names(extract(text)[0]),[('python','real','')])
+        text=self.PREFIX+'    - uses: a/b@v1\n      with:\n        list:\n        - &x "one\n          run: pip install phantom\n          two"\n    - run: pip install real\n'
+        self.assertEqual(names(extract(text)[0]),[('python','real','')])
+
+    def test_properties_end_to_end_through_mcp(self):
+        for props in ('&label ','!!str '):
+            self.write(GH,self.PREFIX+'    - name: %s"An example\n      run: pip install phantom\n      end"\n      run: pip install real\n'%props)
+            cli.scan(self.db,self.repo)
+            self.assertEqual(self.find('phantom'),[],props)
+            self.assertEqual(len(self.find('real')),1,props)
+
+    def test_shell_text_with_bang_or_ampersand_is_not_a_property(self):
+        for command in ('! grep x && pip install real','pip install real & echo done'):
+            text=self.PREFIX+'    - run: %s\n'%command
+            self.assertEqual(names(extract(text)[0]),[('python','real','')],command)
+
 class AzureTests(ScanCase):
     def test_azure_steps_and_pipeline_metadata_unchanged(self):
         self.write('azure-pipelines.yml',AZURE)

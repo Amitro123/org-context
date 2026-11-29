@@ -41,8 +41,20 @@ expansion, conditions or matrix).
   (`>2`, `|2`, with chomping) are honored, so more-indented lines stay separate
   lines. In every field, including ones that are never read, multi-line quoted
   scalars and flow collections (`[...]`, `{...}`) are consumed whole and their
-  text is opaque data: a lookalike `run:` line inside them is never structure. A
-  multi-line quoted command scalar is `ci_install_unsupported`.
+  text is opaque data: a lookalike `run:` line inside them is never structure.
+  The invariant is that structural parsing never resumes inside a scalar whose
+  end has not been established: there is no line limit (the scan is linear in
+  the already bounded file), so a long scalar cannot end early. Node properties
+  (`&anchor`, `!tag`, `!!str`) before a value are skipped to find its real form,
+  also when the value starts on the next line. Aliases are not expanded. A
+  multi-line quoted command scalar is `ci_install_unsupported`. Keys containing
+  spaces are parsed as keys (so they cannot break the structure), and a `steps:`
+  list written in flow style (`steps: [{run: ...}]`) is not read: when it
+  contains an install command it is counted as `ci_install_unsupported`. A quote
+  or bracket that never closes before the end of the file (invalid YAML) skips
+  the rest of the file, as nothing after it can be parsed safely; when
+  that text looks like install commands it is counted as
+  `ci_install_unterminated_scalar`.
 - **Shell lines:** comments dropped, `\` continuations joined (up to 20 lines),
   split on `&&`, `||`, `;`, `|`; leading `sudo` and `NAME=value` dropped.
 - **Recognized commands:** `pip install`, `pip3 install`, `python -m pip install`,
@@ -58,7 +70,7 @@ expansion, conditions or matrix).
 - **Counted, never stored** (in `omitted_declarations`): `ci_install_dynamic`
   (`$VAR`, `${{ }}`, `%VAR%`, backticks), `ci_install_requirements_file` (`-r`,
   `-c`), `ci_install_local_or_url` (URLs, paths, archives, `-e`, `git+`,
-  `file:`), `ci_install_unsupported` (unparsed arguments, unbalanced quotes,
+  `file:`), `ci_install_unterminated_scalar` (an unclosed quote or bracket hid install-looking text), `ci_install_unsupported` (unparsed arguments, unbalanced quotes, flow-style steps,
   markers, names over 100 or specifiers over 80 characters, logical lines over
   4096 characters) and `ci_install_over_limit` (beyond 50 rows per file).
   Values of known value-taking options (`--index-url`, `--registry`, `--target`,
