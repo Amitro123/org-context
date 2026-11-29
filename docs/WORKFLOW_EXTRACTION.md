@@ -41,12 +41,18 @@ expansion, conditions or matrix).
   (`>2`, `|2`, with chomping) are honored, so more-indented lines stay separate
   lines. In every field, including ones that are never read, multi-line quoted
   scalars and flow collections (`[...]`, `{...}`) are consumed whole and their
-  text is opaque data: a lookalike `run:` line inside them is never structure. A
+  text is opaque data: a lookalike `run:` line inside them is never structure.
+  The invariant is that structural parsing never resumes inside a scalar whose
+  end has not been established: there is no line limit (the scan is linear in
+  the already bounded file), so a long scalar cannot end early. Node properties
+  (`&anchor`, `!tag`, `!!str`) before a value are skipped to find its real form,
+  also when the value starts on the next line. Aliases are not expanded. A
   multi-line quoted command scalar is `ci_install_unsupported`. Keys containing
   spaces are parsed as keys (so they cannot break the structure), and a `steps:`
   list written in flow style (`steps: [{run: ...}]`) is not read: when it
   contains an install command it is counted as `ci_install_unsupported`. A quote
-  or bracket that never closes (invalid YAML) skips the rest of its text; when
+  or bracket that never closes before the end of the file (invalid YAML) skips
+  the rest of the file, as nothing after it can be parsed safely; when
   that text looks like install commands it is counted as
   `ci_install_unterminated_scalar`.
 - **Shell lines:** comments dropped, `\` continuations joined (up to 20 lines),

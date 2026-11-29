@@ -69,12 +69,19 @@ class Gen:
             return ' >-\n\n%s  pip install %s\n\n%s  npm i %s\n%s    indented %s' % (pad, a, pad, b, pad, self.phantom())
         return ' pip install %s # trailing comment pip install %s' % (a, self.phantom())
 
+    def props(self):
+        """Node properties for a decoy value; anchors are unique, as YAML requires."""
+        self.n += 1
+        return self.r.choice(['', '&a%d ' % self.n, '!!str ', '&b%d !!str ' % self.n])
+
     def decoys(self, ind, count):
         """Distinct decoy fields (one per YAML key), whose text must never become a command."""
         pad = ' ' * ind
         ph = self.phantom()
         options = [
-            '%sname: "An example\n%s  run: pip install %s\n%s  end"\n' % (pad, pad, ph, pad),
+            '%sname: %s"An example\n%s%s  run: pip install %s\n%s  end"\n' % (
+                pad, self.props(), pad,
+                '%s  filler\n' % pad * self.r.choice([0, 0, 0, 3, 499, 500, 501]), ph, pad),
             '%swith:\n%s  run: pip install %s\n%s  k: "a\n%s    script: pip install %s\n%s    b"\n' % (pad, pad, ph, pad, pad, self.phantom(), pad),
             '%senv:\n%s  run: pip install %s\n' % (pad, pad, ph),
             '%sif: ${{ always() }} # run: pip install %s\n' % (pad, ph),
