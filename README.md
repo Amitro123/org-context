@@ -85,23 +85,36 @@ Governance/Security/Eval gate or a production dependency.
 - .github/workflows/*.yml and *.yaml: lexical `uses:` references, not full
   YAML semantics, triggers, permissions or execution status. Quoted values
   are read; dynamic `${{ }}` and unparsed values are counted in coverage, not stored.
-- CI install commands: the shell text of GitHub `run:` steps and Azure
-  `script:` / `bash:` / `pwsh:` steps (in the workflow files above) is read
-  lexically, never executed or evaluated, for `pip install`, `pip3 install`,
-  `python -m pip install`, `python3 -m pip install`, `pipx install`,
-  `uv pip install`, `uv tool install`, `npm i` / `npm install` (with or without
-  `-g`) and `npx <pkg>` (the package only, never its arguments). Each static
-  package is stored as a `python` or `npm` dependency with scope
-  `ci-install:<workflow path>` and its version specifier, so
+- CI install commands: only the command field of a real step is read: GitHub
+  `jobs.<id>.steps[].run` and Azure `steps[].script` / `bash` / `pwsh`. `env`,
+  `with`, `inputs`, `parameters`, `defaults` and unknown structures are data and
+  never read. The shell text is read lexically, never executed or evaluated, for
+  `pip install`, `pip3 install`, `python -m pip install`, `python3 -m pip install`,
+  `pipx install`, `uv pip install`, `uv tool install`, `npm i` / `npm install`
+  (with or without `-g`) and `npx <pkg>` (the package only, never its
+  arguments). Each static package is stored as a `python` or `npm` dependency
+  with scope `ci-install:<workflow path>` and its version specifier, so
   `find_projects_using` finds it. Values of known value-taking options
-  (`--index-url`, `--registry`, ...) are dropped; variables, `${{ }}`, URLs,
-  local paths, `-r`/`-c` requirement files and unparsed arguments are counted
-  in `omitted_declarations` as `ci_install_dynamic`, `ci_install_local_or_url`,
-  `ci_install_requirements_file`, `ci_install_unterminated_scalar`, `ci_install_unsupported` (including flow-style `steps:`) and (beyond 50 rows
-  per file, or lines over 4096 characters) `ci_install_over_limit` /
-  `ci_install_unsupported`, never stored. Scripts, `make`/`tox`/`pre-commit`,
-  Dockerfiles, `-r` files and other package managers are not followed.
-  Inventories scanned before this change need a rescan to gain `ci-install:` rows.
+  (`--index-url`, `--registry`, `--_authToken`, ...) are dropped. Folded (`>`),
+  literal (`|`) and explicit-indentation (`>2`) block scalars keep their YAML
+  meaning; multi-line quoted scalars, flow collections and values with node
+  properties (`&anchor`, `!!str`) are consumed whole as opaque data, so text inside
+  them is never read as a step. What cannot be read is counted in
+  `omitted_declarations`, never stored: `ci_install_dynamic` (variables,
+  `${{ }}`), `ci_install_local_or_url`, `ci_install_requirements_file` (`-r`/`-c`),
+  `ci_install_unsupported` (unparsed arguments, multi-line quoted commands,
+  flow-style `steps:`, lines over 4096 characters),
+  `ci_install_unterminated_scalar` (an unclosed quote or bracket hid
+  install-looking text) and `ci_install_over_limit` (beyond 50 rows per file).
+  Scripts, `make`/`tox`/`pre-commit`, Dockerfiles and other package managers are
+  not followed. Inventories scanned before this change need a rescan to gain
+  `ci-install:` rows. See [bounded workflow extraction](docs/WORKFLOW_EXTRACTION.md).
+- Claude Code skills and agents: `skills/*/SKILL.md`,
+  `plugins/*/skills/*/SKILL.md` and `agents/*.md` frontmatter (`name`,
+  `description`, `when_to_use`) is read within fixed byte, line and file limits
+  and indexed as `declared_skill_frontmatter` capabilities; bodies are never read
+  or stored. Unusable files are skipped and counted in
+  `coverage.skill_frontmatter`. See the [capability manifest](docs/CAPABILITY_MANIFEST.md).
 - Conventional root `azure-pipelines.yml` / `.yaml` and `azure-pipelines-*`
   YAML files: bounded lexical `template:` and simple `resources.repositories`
   declarations only. No Azure/DevOps connection, template expansion, or run lookup.
@@ -132,6 +145,13 @@ dependencies table says so and requires a rescan.
 
 A malformed or unreadable supported file fails that root with a content-free error
 naming the relative path and failure class. The previous snapshot is retained.
+This includes a capability manifest over 256 KB (it is never skipped) and
+manifest-referenced files that exceed the scan budget: referenced files are read
+once per scan, shared with the main scan, and count against the same 2 MB
+aggregate. Manifest paths keep their exact identity: leading or trailing
+whitespace is rejected, not trimmed.
+
+Open work and known gaps are tracked in the [extraction roadmap](docs/EXTRACTION_ROADMAP.md).
 
 Evidence hashes identify source bytes. Commit and `git_root_relation` / `git_relative_prefix` are obtained from Git even for a
 subdirectory; HEAD does not describe dirty files or prove deployment. Scan time
@@ -196,5 +216,9 @@ failures close after an error because safe resynchronization is unavailable.
 A GitHub Actions workflow runs the unittest suite on Ubuntu and Windows with
 Python 3.11, 3.12 and 3.13. A passing run reports test results for those
 combinations only; it is not a security review or a production-readiness claim.
+The workflow also installs PyYAML for one test only
+(`tests/test_ci_yaml_differential.py`, which compares the CI extractor with
+PyYAML on generated workflows). PyYAML is a test-time oracle, never a dependency;
+the test is skipped when it is missing.
 
 Owner must choose a license before external reuse; no license grant is included.

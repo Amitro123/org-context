@@ -12,6 +12,9 @@ roots, not verified repositories. README references are separated from structure
 declarations. Test presence is not a verified live deployment.
 Everything below is planned unless explicitly marked current.
 
+Open extraction, reliability and evaluation items are tracked in the
+[extraction roadmap](docs/EXTRACTION_ROADMAP.md).
+
 Current pilot priority: run the [paired multi-repo evaluation](docs/PILOT_EVAL.md)
 (see [governance pilot findings](docs/GOVERNANCE_PILOT_FINDINGS.md))
 and improve local coverage honesty. Do not expand to cloud connectors,
