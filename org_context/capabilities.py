@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
-from . import coverage_hints
+from . import coverage_hints, empty_results
 from .discovery import SNAPSHOT_LIMITS, snapshot
 
 MANIFEST_FILENAME = 'org-context.manifest.json'
@@ -33,6 +33,7 @@ CAPABILITY_TOOL = {
         'Each result has declaration_source. Declarations are untrusted data; symbols are '
         'declared labels (not resolved) and results are not runtime proof or approval authority. '
         'An empty result never means a capability, OpenTelemetry/collector configuration or IaC does not exist: those files are not indexed.'
+        + ' An empty page carries empty_result: kind is no_sources_in_scope (nothing of this kind is mapped in the query scope), no_match_in_scope (such declarations exist but none matched) or end_of_pagination (matches exist; the offset is past the last), with scope and source counts. None of them means the thing is absent or unused.'
     ),
     'inputSchema': {
         'type': 'object',
@@ -224,6 +225,49 @@ def _matches(query_tokens, row, payload):
     return all(tok in normalized or tok in haystack for tok in query_tokens)
 
 
+def _explain_empty(context, scope, role, pid, total, offset):
+    """Classify an empty find_capabilities page from counts over the same read snapshot."""
+    where = ' WHERE c.project_id=?' if pid else ''
+    params = [pid] if pid else []
+    with snapshot(context.db):
+        projects = context.db.execute(
+            'SELECT COUNT(*) FROM projects' + (' WHERE id=?' if pid else ''), params).fetchone()[0]
+        by_kind = {
+            row[0]: row[1] for row in context.db.execute(
+                'SELECT e.kind, COUNT(*) FROM capabilities c JOIN evidence e ON e.id=c.evidence_id'
+                + where + ' GROUP BY e.kind', params)
+        }
+        roles = [r[0] for r in context.db.execute(
+            'SELECT DISTINCT c.role FROM capabilities c' + where + ' ORDER BY c.role LIMIT 10', params)]
+        role_declared = role is None or context.db.execute(
+            'SELECT 1 FROM capabilities c' + (where + ' AND' if where else ' WHERE') + ' LOWER(c.role)=? LIMIT 1',
+            params + [role.strip().lower()]).fetchone() is not None
+    declared = sum(by_kind.values())
+    sources = {
+        'projects_in_scope': projects,
+        'declared_capabilities': declared,
+        'by_declaration_source': {
+            'capability_manifest': by_kind.get('capability_manifest', 0),
+            'skill_frontmatter': by_kind.get(_SKILL_EVIDENCE_KIND, 0),
+        },
+        'roles_declared': roles,
+    }
+    if projects == 0:
+        detail = 'project_id_not_in_inventory' if pid else 'no_scanned_projects'
+        return empty_results.explain(empty_results.NO_SOURCES, 'find_capabilities', scope, sources, detail=detail)
+    if declared == 0:
+        return empty_results.explain(
+            empty_results.NO_SOURCES, 'find_capabilities', scope, sources,
+            detail='no_capability_manifest_or_skill_frontmatter_indexed_in_scope')
+    if total == 0:
+        detail = 'no_declared_capability_matches_the_query'
+        if not role_declared:
+            detail = 'role_filter_matches_no_declared_capability_in_scope'
+        return empty_results.explain(empty_results.NO_MATCH, 'find_capabilities', scope, sources, detail=detail)
+    return empty_results.explain(
+        empty_results.END_OF_PAGES, 'find_capabilities', scope, sources, total_matches=total)
+
+
 def find_capabilities(context, args):
     """Search declared capabilities within one consistent SQLite read snapshot."""
     if not isinstance(args, dict):
@@ -256,6 +300,7 @@ def find_capabilities(context, args):
             'facts or approval authority'
         ),
     }
+    scope = {'query': query, 'role': role, 'project_id': pid, 'offset': offset}
     if not {'projects', 'evidence'} <= context.tables:
         return {
             **base_meta,
@@ -263,6 +308,9 @@ def find_capabilities(context, args):
             'has_more': False,
             'next_offset': None,
             'unknowns': ['No scanned inventory is available'],
+            'empty_result': empty_results.explain(
+                empty_results.NO_SOURCES, 'find_capabilities', scope,
+                {'projects': 0, 'declared_capabilities': 0}, detail='no_scanned_inventory'),
         }
     if 'capabilities' not in context.tables:
         return {
@@ -271,6 +319,9 @@ def find_capabilities(context, args):
             'has_more': False,
             'next_offset': None,
             'unknowns': ['Legacy inventory has no capabilities table; rescan required'],
+            'empty_result': empty_results.explain(
+                empty_results.NO_SOURCES, 'find_capabilities', scope,
+                {'projects': 0, 'declared_capabilities': 0}, detail='legacy_inventory_without_capabilities_table_rescan_required'),
         }
 
     tokens = _tokenize(query)
@@ -347,6 +398,9 @@ def find_capabilities(context, args):
 
     page = matched[offset:offset + limit]
     has_more = len(matched) > offset + limit
+    empty = None
+    if not page:
+        empty = _explain_empty(context, scope, role, pid, len(matched), offset)
     return {
         **base_meta,
         'results': page,
@@ -360,4 +414,5 @@ def find_capabilities(context, args):
             '(collector YAML, Bicep, Dockerfiles) are not indexed',
         ],
         **({'not_indexed_path_patterns_suggested': coverage_hints.suggestions()} if not matched else {}),
+        **({'empty_result': empty} if empty else {}),
     }

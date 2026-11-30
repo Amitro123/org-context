@@ -67,6 +67,18 @@ budget. This skill does not change permissions or enable evidence-body access.
      files. Those patterns are suggestions only, not scan results. Never
      conclude “there is no OTEL setup” or that a file does not exist from
      the inventory.
+   - **Reading an empty page.** `find_projects_using`, `shared_dependencies`
+     and `find_capabilities` add `empty_result` to an empty page, with the scope
+     asked and counts of the mapped sources in that scope. Its `kind` tells three
+     cases apart: `no_sources_in_scope` (nothing of this kind is mapped in the
+     scope: no inventory, no declarations, no manifest or skill frontmatter, a
+     filter that excludes everything, or fewer than two roots to compare; a
+     coverage gap, so scan or inspect files directly), `no_match_in_scope`
+     (declarations exist but none matched; try the exact name, `near_miss_hints`,
+     or `project_card` coverage) and `end_of_pagination` (matches exist and the
+     offset is past the last; use offset 0 or the previous `next_offset`). None of
+     them says the technology, capability or configuration is absent, unused or
+     not deployed.
 3. **Check coverage and verify useful leads.** Follow `next_offset` while
    `has_more` only if another page is needed to answer. Check truncation flags
    and parser limits before making a negative claim. If an approved local file is
