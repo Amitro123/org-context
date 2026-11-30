@@ -393,6 +393,36 @@ def _classify(token, eco, notes):
     return name, spec
 
 
+_PYTHON_NAME = re.compile(r'python(?:\d+(?:\.\d+)*)?(?:\.exe)?')
+_PIP_NAME = re.compile(r'pip(?:\d+(?:\.\d+)*)?(?:\.exe)?')
+_PY_LAUNCHER = re.compile(r'py(?:\.exe)?')
+# Windows launcher version selectors: -3, -3.11, -3-64, -3.11-64, -V:3.11
+_PY_SELECTOR = re.compile(r'-(?:\d(?:\.\d+)?(?:-\d\d)?|V:\S+)')
+
+
+def _normalize_launcher(tokens):
+    """Map interpreter launchers to the canonical command words.
+
+    `py` (the Windows launcher, with an optional version selector such as `-3.11`), `python3.11`,
+    `python.exe` and `pip3.11` count like `python` and `pip`. A path-qualified launcher
+    (`/usr/bin/python`, `C:\\Python\\python.exe`), `uv run`, `pipenv`, `poetry` and `conda` are not
+    recognised and are not counted.
+    """
+    if not tokens:
+        return tokens
+    first = tokens[0]
+    if _PY_LAUNCHER.fullmatch(first):
+        rest = tokens[1:]
+        if rest and _PY_SELECTOR.fullmatch(rest[0]):
+            rest = rest[1:]
+        return ['python', *rest]
+    if _PYTHON_NAME.fullmatch(first):
+        return ['python', *tokens[1:]]
+    if _PIP_NAME.fullmatch(first):
+        return ['pip', *tokens[1:]]
+    return tokens
+
+
 def _segment_packages(segment, notes):
     """Yield (ecosystem, name, spec) for one shell segment."""
     tokens, unbalanced = _tokens(segment)
@@ -402,6 +432,7 @@ def _segment_packages(segment, notes):
         while was_sudo and tokens and tokens[0].startswith('-'):
             flag = tokens[0]
             tokens = tokens[2:] if flag in ('-u', '-g', '-C', '-h', '-p') else tokens[1:]
+    tokens = _normalize_launcher(tokens)
     for prefix, eco, kind in _COMMANDS:
         if tuple(tokens[:len(prefix)]) == prefix:
             break

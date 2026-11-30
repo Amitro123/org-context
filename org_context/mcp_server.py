@@ -13,9 +13,9 @@ HARD_LIMIT=1_048_576
 PROJECT_SCHEMA={'type':'object','properties':{'project_id':{'type':'string','minLength':1,'maxLength':128}},'required':['project_id'],'additionalProperties':False}
 CARD_SCHEMA={'type':'object','properties':{'project_id':{'type':'string','minLength':1,'maxLength':128},'evidence_offset':{'type':'integer','minimum':0,'maximum':100000},'evidence_limit':{'type':'integer','minimum':1,'maximum':20},'evidence_kind':{'type':'string','enum':list(EVIDENCE_KINDS)},'evidence_path':{'type':'string','minLength':1,'maxLength':256}},'required':['project_id'],'additionalProperties':False}
 TOOLS=[
- {'name':'project_card','description':'Read scanned project evidence (paged/filterable), dependencies and coverage, or a synthetic reference card.','inputSchema':CARD_SCHEMA},
- {'name':'get_reference_blueprint','description':'Read a synthetic reference; real scanned projects return not_available unless a reference is separately supported.','inputSchema':PROJECT_SCHEMA}]
-TOOLS.append({'name':'find_projects_using','description':'Find declared package dependencies in scanned inventory; not proof of runtime use.','inputSchema':{'type':'object','properties':{'technology':{'type':'string','minLength':1,'maxLength':160},'ecosystem':{'type':'string','enum':['python','npm']},**PAGING},'required':['technology'],'additionalProperties':False}})
+ {'name':'project_card','description':'Read scanned project evidence (paged/filterable), dependencies and coverage, or a synthetic reference card. evidence_limit is 1..20. evidence_kind filters evidence only (dependencies are the root dependencies array, not an evidence kind). Workflow evidence carries lexical references only: empty workflow_declarations.references does NOT mean a pipeline does not deploy (deploy steps, IaC and collector configuration are not classified or indexed); read coverage.workflow_body_semantics, deploy_steps_classified, workflow_body.path_mentions (non-authoritative) and coverage.not_indexed_path_patterns_suggested (suggestions, not scan results).','inputSchema':CARD_SCHEMA},
+ {'name':'get_reference_blueprint','description':'Read a synthetic reference; real scanned projects return not_available unless a reference is separately supported. Takes project_id only; any other property is rejected.','inputSchema':PROJECT_SCHEMA}]
+TOOLS.append({'name':'find_projects_using','description':'Find declared package dependencies in scanned inventory; not proof of runtime use. Matching is exact on the declared package name (case-insensitive; - _ . equivalent for python), not on a product family or substring: azure-monitor does not match azure-monitor-ingestion, and opentelemetry is not a package name. An empty result is not evidence that the product is unused; when empty it may include near_miss_hints (suggestions, not matches).','inputSchema':{'type':'object','properties':{'technology':{'type':'string','minLength':1,'maxLength':160},'ecosystem':{'type':'string','enum':['python','npm']},**PAGING},'required':['technology'],'additionalProperties':False}})
 TOOLS.extend(DISCOVERY_TOOLS)
 TOOLS.append(CAPABILITY_TOOL)
 
@@ -104,9 +104,15 @@ def main():
         if hasattr(stream,'reconfigure'): stream.reconfigure(encoding='utf-8',errors='strict')
     p=argparse.ArgumentParser(description=__doc__); p.add_argument('--db',required=True)
     p.add_argument('--evidence-pages',action='store_true',help='Opt in to scanned-evidence excerpts and bounded document paging; may reveal sensitive retained text')
+    p.add_argument('--self-test',action='store_true',help='Print the tool names this server would expose (no evidence-body tool unless --evidence-pages) and exit 0; for checking a client configuration without a client')
     a=p.parse_args()
     try: context=Context(a.db)
     except Exception: p.exit(2,'Inventory/reference database missing or invalid. Scan or import first.\n')
+    if a.self_test:
+        try:
+            print(json.dumps({'server':'org-context','version':__version__,'tools':[t['name'] for t in Session(context,evidence_pages=a.evidence_pages).tools]}))
+            return
+        finally: context.close()
     try: serve(context,sys.stdin,sys.stdout,evidence_pages=a.evidence_pages)
     finally: context.close()
 

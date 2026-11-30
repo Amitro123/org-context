@@ -57,6 +57,15 @@ expansion, conditions or matrix).
   `ci_install_unterminated_scalar`.
 - **Shell lines:** comments dropped, `\` continuations joined (up to 20 lines),
   split on `&&`, `||`, `;`, `|`; leading `sudo` and `NAME=value` dropped.
+- **Launchers:** `pip`, `python -m pip` and `py -m pip` (the Windows launcher, also
+  with a version selector such as `py -3`, `py -3.11`, `py -3.11-64` or `py -V:3.11`)
+  are the same command, and so are `python3`, `python3.11`, `pip3.11` and `.exe`
+  names. A path-qualified launcher (`/usr/bin/python`, `C:\Python\python.exe`),
+  `uv run`, `pipenv`, `poetry` and `conda` are intentionally not recognised and
+  not counted. A `-r requirements.txt` install is recorded as
+  `ci_install_requirements_file` for that workflow path: it says the file is
+  installed there (an expansion that is not followed), not that packages are
+  missing, because the scanned `requirements.txt` already declares them.
 - **Recognized commands:** `pip install`, `pip3 install`, `python -m pip install`,
   `python3 -m pip install`, `pipx install`, `uv pip install`, `uv tool install`
   (ecosystem `python`, names normalized as for requirements), `npm i`,
@@ -127,3 +136,30 @@ parser or Azure Pipelines evaluator:
   evidence files, use `project_card` with `evidence_offset` / `evidence_limit`
   or filter directly with `evidence_kind: "workflow"` / `evidence_path` to
   retrieve workflow declarations beyond the first page.
+
+## What workflow evidence does not say
+
+`workflow_declarations.references` lists only `template:` and
+`resources.repositories` declarations in supported positions. An empty list
+does not mean the pipeline does not deploy, build images or validate
+configuration. Cards state this explicitly, also for snapshots scanned before:
+`coverage.workflow_body_semantics: lexical_references_only`,
+`coverage.deploy_steps_classified: false`, and per workflow `workflow_body`
+(`deploy_steps_not_classified: true`, `not_extracted`, `note`). Deploy steps
+(`az containerapp`, `kubectl`, Docker build/push), IaC and collector contents,
+triggers, permissions and run results are never extracted.
+
+`workflow_body.path_mentions` (rescan to get it) is an optional, non-authoritative
+list of up to 20 path-looking words of three families found anywhere in the
+workflow text: `*.bicep`/`*.bicepparam`, `Dockerfile*` and collector/OpenTelemetry
+YAML (`collector/...`, `otel*.yaml`). URLs, variable expansions, `..` paths and
+comments are skipped, the files are never read, and a mention proves neither that
+the file exists nor that anything ran. It is not IaC analysis.
+
+When a root has workflow evidence but no capability manifest or skill
+frontmatter, `coverage.not_indexed_path_patterns_suggested` lists where such
+configuration usually lives (`collector/**/*.yaml`, `infra/**/*.bicep`,
+`**/otel*.yaml`, ...). These are suggestions, not scan results, and nothing from
+them is indexed or verified. `find_capabilities` returns the same suggestions
+with an empty result, and its `unknowns` state that an empty result is a coverage
+limit, not evidence that a capability or configuration does not exist.

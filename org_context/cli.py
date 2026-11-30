@@ -12,6 +12,7 @@ import tomllib
 from .capabilities import MANIFEST_FILENAME, parse_capability_manifest
 from . import skill_frontmatter
 from .workflow_refs import pipeline_metadata
+from .coverage_hints import path_mentions
 from .ci_installs import NPM_NAME, SPEC, ci_install_declarations, normalize
 
 ALLOWED=('README','README.md','README.rst','README.txt','pyproject.toml','requirements.txt','package.json','CLAUDE.md','CODEOWNERS','.github/CODEOWNERS','docs/CODEOWNERS','.claude-plugin/plugin.json','.claude-plugin/marketplace.json',MANIFEST_FILENAME)
@@ -182,7 +183,7 @@ def scan(db,supplied):
     if path.is_symlink(): raise ValueError('Root symlinks are not accepted')
     root=path.resolve(strict=True)
     if not root.is_dir(): raise ValueError('Root must be a directory')
-    pid=digest(str(root)); records=[]; deps=[]; caps=[]; skipped=[]; checked=[]; missing=[]; omitted=[]; structures=[]; workflow_refs={}
+    pid=digest(str(root)); records=[]; deps=[]; caps=[]; skipped=[]; checked=[]; missing=[]; omitted=[]; structures=[]; workflow_refs={}; workflow_mentions={}
     candidates=[root/n for n in ALLOWED]
     for pattern in PATTERNS:
         for p in root.glob(pattern):
@@ -221,12 +222,14 @@ def scan(db,supplied):
                     summary['plugin_names']=[x['name'] for x in doc['plugins'] if isinstance(x,dict) and isinstance(x.get('name'),str)]
                 content=json.dumps(summary,ensure_ascii=False); kind='plugin_manifest'
             elif name.startswith('.github/workflows/'):
+                workflow_mentions[name]=path_mentions(text)
                 actions=workflow_actions(text,notes)
                 content=json.dumps({'declared_action_references':actions,'semantics':'lexical_only; no YAML validation or run-state check'},ensure_ascii=False)
                 kind='workflow'; method='bounded_lexical_extraction'
             elif '/' not in name and name.startswith('azure-pipelines') and name.endswith(('.yml','.yaml')):
                 kind='workflow'; method='bounded_lexical_extraction'
                 workflow_refs[name]=pipeline_metadata(text)
+                workflow_mentions[name]=path_mentions(text)
             elif name==MANIFEST_FILENAME:
                 caps.extend((pid,*c,eid) for c in parse_capability_manifest(root,text,max_file_bytes=MAX_BYTES,error_cls=SourceFormatError,budget=budget))
                 content=None; kind='capability_manifest'; method='structured_parser'
@@ -255,7 +258,7 @@ def scan(db,supplied):
         if count>1:
             omitted.append({'path':evidence_paths[declaration[-1]],'reason':'duplicate_declaration','count':count-1})
     deps=list(dict.fromkeys(deps))
-    coverage={'dependency_schema_version':1,**git_root_info(root),'checked':checked,'skipped':skipped,'absent_candidates':missing,'patterns_checked':list(PATTERNS),'omitted_declarations':omitted,'partial_structures':structures,'unsupported':list(UNSUPPORTED),'not_checked':['runtime state','actual permissions','remote freshness'],'workflow_references_by_path':workflow_refs,'skill_frontmatter':skill_coverage}
+    coverage={'dependency_schema_version':1,**git_root_info(root),'checked':checked,'skipped':skipped,'absent_candidates':missing,'patterns_checked':list(PATTERNS),'omitted_declarations':omitted,'partial_structures':structures,'unsupported':list(UNSUPPORTED),'not_checked':['runtime state','actual permissions','remote freshness'],'workflow_references_by_path':workflow_refs,'workflow_path_mentions_by_path':{k:{'path_mentions':v[0],'over_limit':v[1]} for k,v in workflow_mentions.items()},'skill_frontmatter':skill_coverage}
     with db:
         if not db.in_transaction: db.execute('BEGIN')
         _migrate_dependency_specs(db)

@@ -55,6 +55,25 @@ For `org-context`, optionally install in a virtual environment with
 serving make no network requests. Existing `show`, `search` and `export` commands
 remain available. Select `--db` before the CLI subcommand.
 
+A `-r requirements.txt` install in CI is counted as `ci_install_requirements_file`
+(the file is installed there, an expansion that is not followed); it does not mean
+packages are missing, since the scanned `requirements.txt` already declares them.
+
+Workflow evidence is lexical only. An empty `workflow_declarations.references`
+never means "no deploy": cards say `deploy_steps_classified: false` and
+`workflow_body_semantics: lexical_references_only`, and list non-authoritative
+`path_mentions` (Bicep, Dockerfile, collector YAML words found in the text).
+Collector, OpenTelemetry and IaC files are not indexed; when workflows exist
+without a capability manifest, `coverage.not_indexed_path_patterns_suggested`
+offers suggestions (not scan results) for where to look, and an empty
+`find_capabilities` result is a coverage limit, never proof that something does
+not exist. `find_projects_using` matches the exact declared package name; when
+nothing matches it can return `near_miss_hints` (suggestions, not matches). With a
+single scan root `shared_dependencies` is always empty (`single_scan_root: true`).
+To check a client registration without the client, run the configured server
+command with `--self-test`: it prints the tool names and exits 0
+(see [safe Cursor setup](docs/CURSOR_MCP.md)).
+
 Use the project ID returned by scan/list in `project_card`. `project_card`
 reads project metadata, coverage, evidence, and dependencies within one SQLite
 read snapshot; evidence metadata is deterministically ordered by `path, id`
@@ -90,7 +109,8 @@ Governance/Security/Eval gate or a production dependency.
   `with`, `inputs`, `parameters`, `defaults` and unknown structures are data and
   never read. The shell text is read lexically, never executed or evaluated, for
   `pip install`, `pip3 install`, `python -m pip install`, `python3 -m pip install`,
-  `pipx install`, `uv pip install`, `uv tool install`, `npm i` / `npm install`
+  `py -m pip install` (the Windows launcher, also `py -3.11`; path-qualified
+  launchers are not recognised), `pipx install`, `uv pip install`, `uv tool install`, `npm i` / `npm install`
   (with or without `-g`) and `npx <pkg>` (the package only, never its
   arguments). Each static package is stored as a `python` or `npm` dependency
   with scope `ci-install:<workflow path>` and its version specifier, so
