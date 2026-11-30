@@ -67,6 +67,16 @@ budget. This skill does not change permissions or enable evidence-body access.
      files. Those patterns are suggestions only, not scan results. Never
      conclude “there is no OTEL setup” or that a file does not exist from
      the inventory.
+   - **Reading `find_capabilities` results.** Each result lists `matched_fields`,
+     `matched_by_token` and a `match_basis`: `declared_text` (the words are in the
+     id, summary or responsibility), `paths_and_symbols_only` (the words appear
+     only in an entry-point or reference path, or a symbol, so the path contains
+     the word but the capability may not be about it) or `mixed`. Prefer
+     `declared_text` hits, and treat a path-only hit as a lead to verify. A
+     capability manifest or skill frontmatter indexes labels and paths only: when
+     `coverage.not_indexed_path_patterns_suggested.capability_declarations_indexed`
+     is true, files it does not list, and the contents of those it does, are still
+     not indexed.
    - **Reading an empty page.** `find_projects_using`, `shared_dependencies`
      and `find_capabilities` add `empty_result` to an empty page, with the scope
      asked and counts of the mapped sources in that scope. Its `kind` tells three

@@ -225,6 +225,46 @@ def _matches(query_tokens, row, payload):
     return all(tok in normalized or tok in haystack for tok in query_tokens)
 
 
+_DESCRIPTION_FIELDS = ('capability_id', 'component', 'role', 'summary', 'responsibility')
+_MATCH_SEMANTICS = (
+    'Query tokens are matched as substrings of declared text, entry-point paths and symbols. '
+    'matched_fields shows where each token was found: a match only in an entry-point path or symbol '
+    'means the path or label contains the word, not that the capability is about it.'
+)
+
+
+def _match_report(query_tokens, row, payload):
+    """Report which declared fields each query token was found in (the match decision is _matches)."""
+    fields = {name: row[name] for name in _DESCRIPTION_FIELDS}
+    paths, symbols, refs = [], [], []
+    for ep in payload.get('entrypoints', ()):
+        paths.append(ep.get('path', ''))
+        if ep.get('symbol'):
+            symbols.append(ep['symbol'])
+    for ref in payload.get('references', ()):
+        refs.append(ref.get('path', ''))
+    fields['entrypoint_path'] = ' '.join(paths)
+    fields['entrypoint_symbol'] = ' '.join(symbols)
+    fields['reference_path'] = ' '.join(refs)
+    by_token, text_hits = {}, 0
+    for tok in query_tokens:
+        found = []
+        for name, value in fields.items():
+            low = str(value).lower()
+            if tok in low or tok in re.sub(r'[^a-z0-9]+', ' ', low):
+                found.append(name)
+        by_token[tok] = found or ['joined_declared_text']
+        text_hits += any(name in _DESCRIPTION_FIELDS for name in found)
+    ordered = [name for name in (*fields, 'joined_declared_text') if any(name in v for v in by_token.values())]
+    if text_hits == len(query_tokens):
+        basis = 'declared_text'
+    elif text_hits == 0:
+        basis = 'paths_and_symbols_only'
+    else:
+        basis = 'mixed'
+    return {'matched_fields': ordered, 'matched_by_token': by_token, 'match_basis': basis}
+
+
 def _explain_empty(context, scope, role, pid, total, offset):
     """Classify an empty find_capabilities page from counts over the same read snapshot."""
     where = ' WHERE c.project_id=?' if pid else ''
@@ -294,6 +334,7 @@ def find_capabilities(context, args):
         'offset': offset,
         'limit': limit,
         'order': 'project_id, capability_id',
+        'match_semantics': _MATCH_SEMANTICS,
         'semantics': (
             'declared_capability_manifest and declared_skill_frontmatter; symbols are declared '
             'labels (not resolved), skill bodies are not read, and declarations are not runtime '
@@ -387,6 +428,7 @@ def find_capabilities(context, args):
                     'sha256': row['manifest_sha256'],
                     'kind': row['manifest_kind'],
                 },
+                **_match_report(tokens, row, payload),
                 'declaration_source': (
                     'declared_skill_frontmatter' if is_skill else 'capability_manifest'
                 ),

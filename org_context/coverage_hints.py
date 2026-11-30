@@ -85,5 +85,17 @@ def workflow_body(path_mentions_record):
     return body
 
 
-def suggestions():
-    return {'patterns': list(SUGGESTED_PATH_PATTERNS), 'semantics': SUGGESTION_SEMANTICS}
+DECLARED_NOTE = (
+    'A capability manifest or skill frontmatter is indexed for this root, but it only declares labels '
+    'and entry-point paths (observed as paths and hashes). Files it does not list, and the contents '
+    'of the files it does list, are still not indexed: collector, OpenTelemetry and IaC '
+    'configuration is never parsed.'
+)
+
+
+def suggestions(declarations_indexed=False):
+    out = {'patterns': list(SUGGESTED_PATH_PATTERNS), 'semantics': SUGGESTION_SEMANTICS}
+    out['capability_declarations_indexed'] = bool(declarations_indexed)
+    if declarations_indexed:
+        out['note'] = DECLARED_NOTE
+    return out

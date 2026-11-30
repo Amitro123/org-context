@@ -156,8 +156,10 @@ YAML (`collector/...`, `otel*.yaml`). URLs, variable expansions, `..` paths and
 comments are skipped, the files are never read, and a mention proves neither that
 the file exists nor that anything ran. It is not IaC analysis.
 
-When a root has workflow evidence but no capability manifest or skill
-frontmatter, `coverage.not_indexed_path_patterns_suggested` lists where such
+When a root has workflow evidence, `coverage.not_indexed_path_patterns_suggested`
+(with `capability_declarations_indexed: false`, or `true` plus a note when a
+capability manifest or skill frontmatter is indexed, because declared labels and
+entry-point paths do not index the files they name) lists where such
 configuration usually lives (`collector/**/*.yaml`, `infra/**/*.bicep`,
 `**/otel*.yaml`, ...). These are suggestions, not scan results, and nothing from
 them is indexed or verified. `find_capabilities` returns the same suggestions
