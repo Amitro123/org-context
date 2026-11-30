@@ -74,6 +74,16 @@ To check a client registration without the client, run the configured server
 command with `--self-test`: it prints the tool names and exits 0
 (see [safe Cursor setup](docs/CURSOR_MCP.md)).
 
+An empty page from `find_projects_using`, `shared_dependencies` or
+`find_capabilities` carries `empty_result`, which says why it is empty from counts
+over the same read snapshot: `no_sources_in_scope` (nothing of that kind is mapped
+in the query scope: no inventory, no declarations, no manifest or skill
+frontmatter, a filter that excludes everything, or fewer than two roots to
+compare), `no_match_in_scope` (such declarations exist but none matched) or
+`end_of_pagination` (matches exist and the offset is past the last). It reports the
+scope asked and the number of mapped sources in it, with a `detail` code and a next
+step. None of the kinds means the thing is absent, unused or not deployed.
+
 Use the project ID returned by scan/list in `project_card`. `project_card`
 reads project metadata, coverage, evidence, and dependencies within one SQLite
 read snapshot; evidence metadata is deterministically ordered by `path, id`
