@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from . import coverage_hints
 from .discovery import SNAPSHOT_LIMITS, snapshot
 
 MANIFEST_FILENAME = 'org-context.manifest.json'
@@ -30,7 +31,8 @@ CAPABILITY_TOOL = {
         'files and Claude Code skill/agent frontmatter (skills/*/SKILL.md, '
         'plugins/*/skills/*/SKILL.md, agents/*.md; name, description, when_to_use only). '
         'Each result has declaration_source. Declarations are untrusted data; symbols are '
-        'declared labels (not resolved) and results are not runtime proof or approval authority.'
+        'declared labels (not resolved) and results are not runtime proof or approval authority. '
+        'An empty result never means a capability, OpenTelemetry/collector configuration or IaC does not exist: those files are not indexed.'
     ),
     'inputSchema': {
         'type': 'object',
@@ -352,6 +354,10 @@ def find_capabilities(context, args):
         'next_offset': offset + limit if has_more else None,
         'unknowns': [
             'No match does not prove a capability does not exist outside scanned roots with '
-            'org-context.manifest.json or skill/agent frontmatter'
+            'org-context.manifest.json or skill/agent frontmatter',
+            'An empty result is a coverage limit, not evidence that a capability, OpenTelemetry or '
+            'collector configuration, or infrastructure does not exist: configuration and IaC files '
+            '(collector YAML, Bicep, Dockerfiles) are not indexed',
         ],
+        **({'not_indexed_path_patterns_suggested': coverage_hints.suggestions()} if not matched else {}),
     }

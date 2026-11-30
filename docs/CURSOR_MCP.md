@@ -26,8 +26,13 @@ In Cursor's project-local MCP configuration, adapt the following paths:
 }
 ```
 
-On Windows use absolute Windows paths and escape backslashes in JSON. Restart
-the MCP server and confirm it lists only approved roots. Confirm the default set
+On Windows use absolute Windows paths and escape backslashes in JSON. After
+adding or changing the entry, use Reload Window (or restart the MCP server) in
+Cursor, then verify with `list_projects`. If the `org-context` tools are missing
+from the agent session, check the registration without a client: run the exact
+`command`, `args` and `env` from the configuration with `--self-test` appended.
+It prints the tool names and exits 0, and does not enable the evidence-body tool.
+Restart the MCP server and confirm it lists only approved roots. Confirm the default set
 has six tools, no `read_evidence`, and `project_card` shows metadata and
 `freshness: unknown` without document excerpts. Omit `--evidence-pages` for this
 pilot. Verify the Cursor client's own data handling before using it with internal
