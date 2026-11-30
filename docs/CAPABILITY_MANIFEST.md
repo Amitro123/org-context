@@ -121,3 +121,14 @@ An invalid `org-context.manifest.json` still fails the whole root scan, skills i
 - Returns `manifest_evidence` (manifest path and SHA256, distinct from referenced `file_sha256`), `git_root_relation` / `git_relative_prefix` (preserving monorepo subdirectory identity), `snapshot`, `out_of_scope`, and explicit no-match coverage limits.
 - Each result has `declaration_source`: `capability_manifest` or `declared_skill_frontmatter`. Skill rows keep the same shape (`manifest_evidence` points at the SKILL.md path with kind `skill_frontmatter`) and carry `declaration_semantics` stating that the labels are the skill author's untrusted data and that the body was not read. Filter with `role: "skill"` or `role: "agent"`.
 - Legacy SQLite databases without the `capabilities` table still open and return `results: []` with `unknowns: ["Legacy inventory has no capabilities table; rescan required"]`.
+
+### Where a query matched
+
+Every `find_capabilities` result carries `matched_fields` (any of `capability_id`,
+`component`, `role`, `summary`, `responsibility`, `entrypoint_path`,
+`entrypoint_symbol`, `reference_path`), `matched_by_token` and `match_basis`:
+`declared_text` when every token is in the id, component, role, summary or
+responsibility; `paths_and_symbols_only` when no token is; `mixed` otherwise. Which
+capabilities match is unchanged (tokens are substrings of declared text, paths and
+symbols); the report only shows why, so a path-only hit is not read as a statement
+about what the capability does.

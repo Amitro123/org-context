@@ -74,6 +74,14 @@ To check a client registration without the client, run the configured server
 command with `--self-test`: it prints the tool names and exits 0
 (see [safe Cursor setup](docs/CURSOR_MCP.md)).
 
+Each `find_capabilities` result says where the query matched (`matched_fields`,
+`matched_by_token`, and a `match_basis` of `declared_text`, `mixed` or
+`paths_and_symbols_only`), so a hit that exists only because a path contains the
+word can be told from one whose description says so. Declaring capabilities with a
+manifest does not index the files it names: the card keeps
+`coverage.not_indexed_path_patterns_suggested` whenever workflow evidence exists
+(with `capability_declarations_indexed` and a note when declarations exist).
+
 Use the project ID returned by scan/list in `project_card`. `project_card`
 reads project metadata, coverage, evidence, and dependencies within one SQLite
 read snapshot; evidence metadata is deterministically ordered by `path, id`
