@@ -331,8 +331,10 @@ class ContentGateTests(SafetyCase):
         response = s.handle(
             request("read_evidence", {"project_id": pid, "evidence_id": eid})
         )
-        body = json.loads(response["result"]["content"][0]["text"])["content"]
-        self.assertEqual(body, README_BODY)
+        result = json.loads(response["result"]["content"][0]["text"])
+        self.assertTrue(result["content_untrusted"])
+        self.assertEqual(result["content_format"], "fenced")
+        self.assertIn(README_BODY, result["content"])
         self.assertNotIn(MARKER, json.dumps(self.card(c, pid, False)[1]))
         self.assertEqual(before, self.path.read_bytes())
 
