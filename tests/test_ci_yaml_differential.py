@@ -1,10 +1,12 @@
 """Differential test: the lexical CI extractor against PyYAML's reading of generated workflows.
 
-PyYAML is a test-time oracle only (never a dependency): the test is skipped when it is missing.
+PyYAML is a test-time oracle only (never a runtime dependency; install the `dev` extra). The test is
+skipped when it is missing, unless ORG_CONTEXT_REQUIRE_ORACLE=1, which turns the skip into a failure.
 For every generated workflow the install commands the extractor finds must equal the ones found in a
 canonical rewrite of the commands PyYAML resolves, and decoy data (names, env, with) never leaks in.
 """
 from collections import Counter
+import os
 import random
 import unittest
 from org_context.ci_installs import ci_install_declarations
@@ -15,6 +17,12 @@ except ImportError:  # pragma: no cover - depends on the environment
     yaml = None
 
 SEEDS = range(400)
+
+
+class OracleRequiredTest(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get('ORG_CONTEXT_REQUIRE_ORACLE') == '1', 'set ORG_CONTEXT_REQUIRE_ORACLE=1 to require PyYAML')
+    def test_pyyaml_is_installed(self):
+        self.assertIsNotNone(yaml, 'PyYAML is required: pip install -e .[dev]')
 
 
 def extract(text):

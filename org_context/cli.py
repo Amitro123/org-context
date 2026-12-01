@@ -23,6 +23,8 @@ UNSUPPORTED=('lockfiles','nested package discovery','workspace member discovery'
 MAX_BYTES=256000
 MAX_FILES=128
 SCAN_TOTAL_BYTES=2_000_000
+MAX_MANIFEST_TEXT=1024
+MAX_PLUGIN_NAMES=200
 
 class SourceFormatError(ValueError):
     """Safe, content-free error raised for malformed source declarations."""
@@ -237,10 +239,10 @@ def scan(db,supplied):
             if name.endswith('/plugin.json') or name.endswith('/marketplace.json'):
                 doc=json.loads(text)
                 if not isinstance(doc,dict): raise SourceFormatError('plugin manifest must be an object')
-                summary={k:doc[k] for k in ('name','version','description') if isinstance(doc.get(k),str)}
+                summary={k:doc[k][:MAX_MANIFEST_TEXT] for k in ('name','version','description') if isinstance(doc.get(k),str)}
                 if 'plugins' in doc:
                     if not isinstance(doc['plugins'],list): raise SourceFormatError('plugins must be a list')
-                    summary['plugin_names']=[x['name'] for x in doc['plugins'] if isinstance(x,dict) and isinstance(x.get('name'),str)]
+                    summary['plugin_names']=[x['name'][:MAX_MANIFEST_TEXT] for x in doc['plugins'] if isinstance(x,dict) and isinstance(x.get('name'),str)][:MAX_PLUGIN_NAMES]
                 content=json.dumps(summary,ensure_ascii=False); kind='plugin_manifest'
             elif name.startswith('.github/workflows/'):
                 workflow_mentions[name]=path_mentions(text)
