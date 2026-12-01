@@ -98,13 +98,14 @@ def call(context,name,args):
         sql="SELECT p.id AS project_id,p.name AS project_name,p.root AS scan_root,p.commit_sha,p.scanned_at,d.ecosystem,d.name,d.scope,d.specification,e.id AS evidence_id,e.path,e.sha256 FROM dependencies d JOIN projects p ON p.id=d.project_id JOIN evidence e ON e.id=d.evidence_id WHERE ((d.ecosystem='python' AND d.name=?) OR (d.ecosystem='npm' AND d.name=?))"
         params=[re.sub(r'[-_.]+','-',technology.lower()),technology.lower()]
         if eco: sql+=' AND d.ecosystem=?';params.append(eco)
-        rows=[dict(r) for r in context.db.execute(sql+' ORDER BY p.id,d.ecosystem,d.name,d.scope,e.id,d.specification LIMIT ? OFFSET ?',params+[limit+1,offset])]
-        has_more=len(rows)>limit
-        result={**DISCOVERY_LIMITS,'results':rows[:limit],'offset':offset,'truncated':has_more,'has_more':has_more,'next_offset':offset+limit if has_more else None,'semantics':'declared_dependency; not runtime usage','matching':MATCHING,'unknowns':['No result does not prove absence outside scanned coverage']}
-        if not rows[:limit]:
-            result['unknowns'].append('Matching is exact on a declared package name, not on a product or technology family; an empty result does not mean the product is unused or absent')
-            if offset==0: result['near_miss_hints']=near_misses(context,params[0],eco)
-            result['empty_result']=_explain_projects_empty(context,technology,eco,offset,sql,params)
+        with snapshot(context.db):  # one read snapshot for the page and its empty-result explanation
+            rows=[dict(r) for r in context.db.execute(sql+' ORDER BY p.id,d.ecosystem,d.name,d.scope,e.id,d.specification LIMIT ? OFFSET ?',params+[limit+1,offset])]
+            has_more=len(rows)>limit
+            result={**DISCOVERY_LIMITS,'results':rows[:limit],'offset':offset,'truncated':has_more,'has_more':has_more,'next_offset':offset+limit if has_more else None,'semantics':'declared_dependency; not runtime usage','matching':MATCHING,'unknowns':['No result does not prove absence outside scanned coverage']}
+            if not rows[:limit]:
+                result['unknowns'].append('Matching is exact on a declared package name, not on a product or technology family; an empty result does not mean the product is unused or absent')
+                if offset==0: result['near_miss_hints']=near_misses(context,params[0],eco)
+                result['empty_result']=_explain_projects_empty(context,technology,eco,offset,sql,params)
         return result
     offset,limit=paging(args)
     if name=='list_projects':

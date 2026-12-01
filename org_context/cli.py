@@ -43,6 +43,17 @@ def connect(path):
         db.execute("CREATE TABLE IF NOT EXISTS capabilities(project_id TEXT REFERENCES projects(id),component TEXT NOT NULL,role TEXT NOT NULL,capability_id TEXT NOT NULL,summary TEXT NOT NULL,responsibility TEXT NOT NULL,payload TEXT NOT NULL,evidence_id TEXT REFERENCES evidence(id),PRIMARY KEY(project_id,capability_id))")
     return db
 
+def connect_readonly(path):
+    """Open an existing inventory without creating or writing anything."""
+    try:
+        resolved=Path(path).expanduser().resolve(strict=True)
+    except OSError:
+        raise ValueError('Inventory database not found: '+str(path)+' (run scan first or check --db)') from None
+    if not resolved.is_file(): raise ValueError('Inventory database is not a file: '+str(path))
+    db=sqlite3.connect(resolved.as_uri()+'?mode=ro',uri=True); db.row_factory=sqlite3.Row
+    db.execute('PRAGMA query_only=ON')
+    return db
+
 def _migrate_dependency_specs(db):
     """Upgrade only the known legacy constraint, inside the scan transaction."""
     version=db.execute('PRAGMA user_version').fetchone()[0]
@@ -184,12 +195,14 @@ def scan(db,supplied):
     root=path.resolve(strict=True)
     if not root.is_dir(): raise ValueError('Root must be a directory')
     pid=digest(str(root)); records=[]; deps=[]; caps=[]; skipped=[]; checked=[]; missing=[]; omitted=[]; structures=[]; workflow_refs={}; workflow_mentions={}
-    candidates=[root/n for n in ALLOWED]
-    for pattern in PATTERNS:
-        for p in root.glob(pattern):
-            candidates.append(p)
-            if len(candidates)>MAX_FILES: raise ValueError('File discovery limit exceeded; narrow scan root')
-    candidates=sorted(set(candidates),key=str)
+    found={root/n for n in ALLOWED}
+    for pattern in PATTERNS: found.update(root.glob(pattern))
+    candidates=sorted(found,key=str)
+    if len(candidates)>MAX_FILES:
+        # Degrade like every other limit: keep the first MAX_FILES in stable order, record the rest.
+        for dropped in candidates[MAX_FILES:]:
+            skipped.append({'path':dropped.relative_to(root).as_posix(),'reason':'discovery_limit'})
+        candidates=candidates[:MAX_FILES]
     # One read/accounting mechanism for the main scan and manifest references: a file is read
     # once per scan and its bytes are charged once, whichever side reaches it first.
     budget={'used':0,'limit':SCAN_TOTAL_BYTES,'seen':{},'reads':{},'charged':set()}
@@ -208,8 +221,10 @@ def scan(db,supplied):
                 if name==MANIFEST_FILENAME: raise SourceFormatError('manifest exceeds the size limit')
                 skipped.append({'path':name,'reason':'size_limit'}); continue
             if name not in budget['charged']:
+                if budget['used']+len(raw)>SCAN_TOTAL_BYTES:
+                    if name==MANIFEST_FILENAME: raise SourceFormatError('manifest exceeds the remaining scan size budget')
+                    skipped.append({'path':name,'reason':'scan_budget_exceeded'}); continue
                 budget['charged'].add(name); budget['used']+=len(raw)
-            if budget['used']>SCAN_TOTAL_BYTES: raise ValueError('Total scan size exceeded')
             text=raw.decode('utf-8'); extracted,notes,found=parse_with_notes(name,text)
             sha=hashlib.sha256(raw).hexdigest(); eid=digest(pid+':'+name+':'+sha)
             content=None; kind='manifest'; method='structured_parser'
@@ -302,7 +317,7 @@ def main(argv=None):
     s=sub.add_parser('export'); s.add_argument('--include-content',action='store_true',help='Include retained source bodies in this local export; may expose sensitive text')
     args=p.parse_args(argv); db=None
     try:
-        db=connect(args.db)
+        db=connect(args.db) if args.command=='scan' else connect_readonly(args.db)
         if args.command=='scan': result=[scan(db,x) for x in args.paths]
         elif args.command=='list': result=[dict(r) for r in db.execute('SELECT * FROM projects ORDER BY name,id')]
         elif args.command=='show': result=show(db,args.project)

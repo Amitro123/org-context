@@ -206,25 +206,6 @@ def _tokenize(text):
     return [tok for tok in re.split(r'[^a-z0-9]+', text.lower()) if tok]
 
 
-def _matches(query_tokens, row, payload):
-    haystack_parts = [
-        row['capability_id'],
-        row['component'],
-        row['role'],
-        row['summary'],
-        row['responsibility'],
-    ]
-    for ep in payload.get('entrypoints', ()):
-        haystack_parts.append(ep.get('path', ''))
-        if ep.get('symbol'):
-            haystack_parts.append(ep['symbol'])
-    for ref in payload.get('references', ()):
-        haystack_parts.append(ref.get('path', ''))
-    haystack = ' '.join(haystack_parts).lower()
-    normalized = re.sub(r'[^a-z0-9]+', ' ', haystack)
-    return all(tok in normalized or tok in haystack for tok in query_tokens)
-
-
 _DESCRIPTION_FIELDS = ('capability_id', 'component', 'role', 'summary', 'responsibility')
 _MATCH_SEMANTICS = (
     'Query tokens are matched as substrings of declared text, entry-point paths and symbols. '
@@ -234,7 +215,7 @@ _MATCH_SEMANTICS = (
 
 
 def _match_report(query_tokens, row, payload):
-    """Report which declared fields each query token was found in (the match decision is _matches)."""
+    """Single match decision: None when any token is absent, else which fields each token hit."""
     fields = {name: row[name] for name in _DESCRIPTION_FIELDS}
     paths, symbols, refs = [], [], []
     for ep in payload.get('entrypoints', ()):
@@ -253,9 +234,11 @@ def _match_report(query_tokens, row, payload):
             low = str(value).lower()
             if tok in low or tok in re.sub(r'[^a-z0-9]+', ' ', low):
                 found.append(name)
-        by_token[tok] = found or ['joined_declared_text']
+        if not found:
+            return None
+        by_token[tok] = found
         text_hits += any(name in _DESCRIPTION_FIELDS for name in found)
-    ordered = [name for name in (*fields, 'joined_declared_text') if any(name in v for v in by_token.values())]
+    ordered = [name for name in fields if any(name in v for v in by_token.values())]
     if text_hits == len(query_tokens):
         basis = 'declared_text'
     elif text_hits == 0:
@@ -399,7 +382,8 @@ def find_capabilities(context, args):
                 cov_by_pid[crow['project_id']] = json.loads(crow['payload'])
         for row in context.db.execute(sql, params):
             payload = json.loads(row['payload'])
-            if not _matches(tokens, row, payload):
+            report = _match_report(tokens, row, payload)
+            if report is None:
                 continue
             cov = cov_by_pid.get(row['project_id'], {})
             is_skill = row['manifest_kind'] == _SKILL_EVIDENCE_KIND
@@ -428,7 +412,7 @@ def find_capabilities(context, args):
                     'sha256': row['manifest_sha256'],
                     'kind': row['manifest_kind'],
                 },
-                **_match_report(tokens, row, payload),
+                **report,
                 'declaration_source': (
                     'declared_skill_frontmatter' if is_skill else 'capability_manifest'
                 ),
@@ -438,11 +422,12 @@ def find_capabilities(context, args):
                 ),
             })
 
-    page = matched[offset:offset + limit]
-    has_more = len(matched) > offset + limit
-    empty = None
-    if not page:
-        empty = _explain_empty(context, scope, role, pid, len(matched), offset)
+        page = matched[offset:offset + limit]
+        has_more = len(matched) > offset + limit
+        empty = None
+        if not page:
+            # Same SAVEPOINT as the result set; the explainer's own snapshot nests inside it.
+            empty = _explain_empty(context, scope, role, pid, len(matched), offset)
     return {
         **base_meta,
         'results': page,
