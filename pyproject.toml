@@ -32,6 +32,9 @@ Issues = "https://github.com/Amitro123/org-context/issues"
 [project.scripts]
 org-context = "org_context.cli:main"
 
+[tool.setuptools.package-data]
+org_context = ["data/*.json"]
+
 [tool.setuptools.packages.find]
 include = ["org_context*"]
 

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+from importlib import resources
 import logging
 from pathlib import Path
 import re
@@ -95,6 +96,15 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
 
 
+def template_text():
+    """The bundled case-file template, readable from an installed package."""
+    return (
+        resources.files("org_context")
+        .joinpath("data/retrieval-cases.template.json")
+        .read_text(encoding="utf-8")
+    )
+
+
 def check(result, chk):
     try:
         actual = pointer(result, chk["path"])
@@ -185,10 +195,20 @@ log.addHandler(
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--db", required=True)
-    p.add_argument("--cases", required=True)
+    p.add_argument("--db")
+    p.add_argument("--cases")
     p.add_argument("--output")
+    p.add_argument(
+        "--print-template",
+        action="store_true",
+        help="Print the bundled case-file template and exit",
+    )
     a = p.parse_args(argv)
+    if a.print_template:
+        sys.stdout.write(template_text())
+        return 0
+    if not a.db or not a.cases:
+        p.error("--db and --cases are required unless --print-template is given")
     db = None
     try:
         dbpath = Path(a.db).resolve(strict=True)

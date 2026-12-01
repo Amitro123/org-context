@@ -12,7 +12,8 @@ Exit codes: 0 all PASS, 1 any FAIL/INCONCLUSIVE/ERROR, 2 setup error. Report out
 must be a new file. Raw source content, tool responses, arguments and exception
 messages are not written to reports; case IDs may still be sensitive metadata.
 
-Start by copying examples/retrieval-cases.template.json. Its 12-root/4-pydantic
+Start from the bundled template: `python -m org_context.retrieval_eval --print-template > cases.json`
+(it ships inside the installed package as `org_context/data/retrieval-cases.template.json`). Its 12-root/4-pydantic
 expectations are historical examples from a reported four-repository run, NOT
 freshly validated ground truth after Python coverage changes. Independently
 review every expected answer and record inventory source commits separately.

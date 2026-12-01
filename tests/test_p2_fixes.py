@@ -45,5 +45,30 @@ class ValidationModuleTests(unittest.TestCase):
         self.assertNotIn("from .capabilities import _", src)
 
 
+class BundledTemplateTests(unittest.TestCase):
+    def test_template_is_packaged_and_printable(self):
+        import contextlib
+        import io
+        from org_context import retrieval_eval
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(retrieval_eval.main(["--print-template"]), 0)
+        self.assertIsInstance(json.loads(out.getvalue()), dict)
+        self.assertEqual(out.getvalue(), retrieval_eval.template_text())
+
+    def test_wheel_declares_the_template_as_package_data(self):
+        import tomllib
+
+        meta = tomllib.loads(
+            (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertIn(
+            "data/*.json", meta["tool"]["setuptools"]["package-data"]["org_context"]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
