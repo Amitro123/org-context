@@ -4,6 +4,7 @@ Only the YAML frontmatter block of SKILL.md / agents/*.md files is read, and onl
 ``name``, ``description`` and ``when_to_use`` are kept. Bodies are never decoded, stored or
 hashed. Repository content is untrusted data.
 """
+
 import hashlib
 import os
 import re
@@ -11,9 +12,11 @@ import stat
 import unicodedata
 from .validation import CAP_ID, validate_relpath
 
-SKILL_PATTERNS = (('skills/*/SKILL.md', 'skill'),
-                  ('plugins/*/skills/*/SKILL.md', 'skill'),
-                  ('agents/*.md', 'agent'))
+SKILL_PATTERNS = (
+    ("skills/*/SKILL.md", "skill"),
+    ("plugins/*/skills/*/SKILL.md", "skill"),
+    ("agents/*.md", "agent"),
+)
 FRONTMATTER_MAX_BYTES = 16384
 FRONTMATTER_MAX_LINES = 200
 MAX_SKILL_CANDIDATES = 256
@@ -21,25 +24,48 @@ MAX_SKILL_FILES = 64
 MAX_SKIPPED_LISTED = 64
 DESCRIPTION_MAX = 1024
 WHEN_TO_USE_MAX = 1024
-EVIDENCE_KIND = 'skill_frontmatter'
-EVIDENCE_METHOD = 'bounded_frontmatter_parser'
-DECLARATION_SOURCE = 'declared_skill_frontmatter'
-FIELDS = ('name', 'description', 'when_to_use')
-SKIP_REASONS = ('invalid_path', 'symlink', 'not_a_file', 'read_error', 'no_frontmatter',
-                'malformed_frontmatter', 'frontmatter_too_large', 'missing_name', 'invalid_name',
-                'missing_description', 'invalid_field', 'duplicate_capability_id', 'file_limit')
+EVIDENCE_KIND = "skill_frontmatter"
+EVIDENCE_METHOD = "bounded_frontmatter_parser"
+DECLARATION_SOURCE = "declared_skill_frontmatter"
+FIELDS = ("name", "description", "when_to_use")
+SKIP_REASONS = (
+    "invalid_path",
+    "symlink",
+    "not_a_file",
+    "read_error",
+    "no_frontmatter",
+    "malformed_frontmatter",
+    "frontmatter_too_large",
+    "missing_name",
+    "invalid_name",
+    "missing_description",
+    "invalid_field",
+    "duplicate_capability_id",
+    "file_limit",
+)
 
-_BOM = b'\xef\xbb\xbf'
-_KEY_LINE = re.compile(r'^([A-Za-z_][A-Za-z0-9_-]*):(?: (.*))?$')
-_BLOCK = re.compile(r'^([|>])([-+]?)(?:[ ]+#.*)?$')
-_WS = re.compile(r'[ \t\r\n\f\v]+')
+_BOM = b"\xef\xbb\xbf"
+_KEY_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):(?: (.*))?$")
+_BLOCK = re.compile(r"^([|>])([-+]?)(?:[ ]+#.*)?$")
+_WS = re.compile(r"[ \t\r\n\f\v]+")
 # Bidi controls plus zero-width/invisible characters that would hide text in tool output.
-_BIDI = frozenset([0x200B, 0x200C, 0x200D, 0x200E, 0x200F, *range(0x202A, 0x202F),
-                   0x2060, *range(0x2066, 0x206A), 0xFEFF])
+_BIDI = frozenset(
+    [
+        0x200B,
+        0x200C,
+        0x200D,
+        0x200E,
+        0x200F,
+        *range(0x202A, 0x202F),
+        0x2060,
+        *range(0x2066, 0x206A),
+        0xFEFF,
+    ]
+)
 # Control characters, lone surrogates, and line/paragraph separators.
-_REJECTED_CATEGORIES = frozenset(['Cc', 'Cf', 'Cs', 'Zl', 'Zp'])
-_ESCAPES = {'\\': '\\', '"': '"', '/': '/', 'n': '\n', 't': '\t', 'r': '\r'}
-_PLAIN_FORBIDDEN_START = tuple('[{&*!%@`')
+_REJECTED_CATEGORIES = frozenset(["Cc", "Cf", "Cs", "Zl", "Zp"])
+_ESCAPES = {"\\": "\\", '"': '"', "/": "/", "n": "\n", "t": "\t", "r": "\r"}
+_PLAIN_FORBIDDEN_START = tuple("[{&*!%@`")
 
 
 class FrontmatterError(ValueError):
@@ -55,7 +81,7 @@ class _PathError(ValueError):
 
 
 def _malformed():
-    return FrontmatterError('malformed_frontmatter')
+    return FrontmatterError("malformed_frontmatter")
 
 
 def _find_block(data):
@@ -67,7 +93,7 @@ def _find_block(data):
     line_no = 0
     block_start = None
     while True:
-        nl = capped.find(b'\n', pos)
+        nl = capped.find(b"\n", pos)
         if nl != -1:
             line, end = capped[pos:nl], nl + 1
         elif pos < len(capped) and not hit_cap:
@@ -75,24 +101,26 @@ def _find_block(data):
         else:
             # Input exhausted (or only a partial line cut at the byte cap remains).
             if block_start is None:
-                raise FrontmatterError('no_frontmatter')
-            raise FrontmatterError('frontmatter_too_large' if hit_cap else 'malformed_frontmatter')
-        stripped = line.rstrip(b' \r')
+                raise FrontmatterError("no_frontmatter")
+            raise FrontmatterError(
+                "frontmatter_too_large" if hit_cap else "malformed_frontmatter"
+            )
+        stripped = line.rstrip(b" \r")
         if block_start is None:
-            if stripped != b'---':
-                raise FrontmatterError('no_frontmatter')
+            if stripped != b"---":
+                raise FrontmatterError("no_frontmatter")
             block_start = end
         else:
-            if stripped in (b'---', b'...'):
+            if stripped in (b"---", b"..."):
                 return capped[block_start:pos], end
             line_no += 1
             if line_no > FRONTMATTER_MAX_LINES:
-                raise FrontmatterError('frontmatter_too_large')
+                raise FrontmatterError("frontmatter_too_large")
         pos = end
 
 
 def _indent(line):
-    return line[:len(line) - len(line.lstrip(' \t'))]
+    return line[: len(line) - len(line.lstrip(" \t"))]
 
 
 def _split_entries(lines):
@@ -103,7 +131,7 @@ def _split_entries(lines):
         if not line.strip():
             continue
         lead = _indent(line)
-        if '\t' in lead:
+        if "\t" in lead:
             raise _malformed()
         if lead:
             if current is None:
@@ -111,7 +139,7 @@ def _split_entries(lines):
             if current[1]:
                 entries[current[0]][1].append(line)
             continue
-        if line.startswith('#'):
+        if line.startswith("#"):
             continue
         m = _KEY_LINE.match(line)
         if not m:
@@ -121,14 +149,14 @@ def _split_entries(lines):
         if keep:
             if key in entries:
                 raise _malformed()
-            entries[key] = (m.group(2) or '', [])
+            entries[key] = (m.group(2) or "", [])
         current = (key, keep)
     return entries
 
 
 def _after_quote_ok(rest):
-    rest = rest.strip(' ')
-    return rest == '' or rest.startswith('#')
+    rest = rest.strip(" ")
+    return rest == "" or rest.startswith("#")
 
 
 def _double_quoted(text):
@@ -138,25 +166,32 @@ def _double_quoted(text):
     while i < n:
         ch = text[i]
         if ch == '"':
-            if not _after_quote_ok(text[i + 1:]):
+            if not _after_quote_ok(text[i + 1 :]):
                 raise _malformed()
-            return ''.join(out)
-        if ch == '\\':
+            return "".join(out)
+        if ch == "\\":
             if i + 1 >= n:
                 raise _malformed()
             esc = text[i + 1]
             if esc in _ESCAPES:
-                out.append(_ESCAPES[esc]); i += 2; continue
-            if esc == 'u':
-                hexpart = text[i + 2:i + 6]
-                if len(hexpart) != 4 or not all(c in '0123456789abcdefABCDEF' for c in hexpart):
+                out.append(_ESCAPES[esc])
+                i += 2
+                continue
+            if esc == "u":
+                hexpart = text[i + 2 : i + 6]
+                if len(hexpart) != 4 or not all(
+                    c in "0123456789abcdefABCDEF" for c in hexpart
+                ):
                     raise _malformed()
                 code = int(hexpart, 16)
                 if 0xD800 <= code <= 0xDFFF:
                     raise _malformed()
-                out.append(chr(code)); i += 6; continue
+                out.append(chr(code))
+                i += 6
+                continue
             raise _malformed()
-        out.append(ch); i += 1
+        out.append(ch)
+        i += 1
     raise _malformed()
 
 
@@ -168,92 +203,100 @@ def _single_quoted(text):
         ch = text[i]
         if ch == "'":
             if i + 1 < n and text[i + 1] == "'":
-                out.append("'"); i += 2; continue
-            if not _after_quote_ok(text[i + 1:]):
+                out.append("'")
+                i += 2
+                continue
+            if not _after_quote_ok(text[i + 1 :]):
                 raise _malformed()
-            return ''.join(out)
-        out.append(ch); i += 1
+            return "".join(out)
+        out.append(ch)
+        i += 1
     raise _malformed()
 
 
 def _strip_comment(text):
-    idx = text.find(' #')
+    idx = text.find(" #")
     return text[:idx] if idx != -1 else text
 
 
 def _value(first, conts):
-    first = first.strip(' ')
-    conts = [c.strip(' ').rstrip('\r') for c in conts]
+    first = first.strip(" ")
+    conts = [c.strip(" ").rstrip("\r") for c in conts]
     if _BLOCK.match(first):
-        return '\n'.join(conts)
-    if first.startswith(('|', '>')):
+        return "\n".join(conts)
+    if first.startswith(("|", ">")):
         raise _malformed()
     if not first:
         if not conts:
-            return ''
+            return ""
         first, conts = conts[0], conts[1:]
-        if first.startswith(('|', '>')):
+        if first.startswith(("|", ">")):
             raise _malformed()
-    joined = ' '.join([first, *conts])
+    joined = " ".join([first, *conts])
     if first.startswith('"'):
         return _double_quoted(joined)
     if first.startswith("'"):
         return _single_quoted(joined)
     if first.startswith(_PLAIN_FORBIDDEN_START):
         raise _malformed()
-    return ' '.join(_strip_comment(part) for part in [first, *conts])
+    return " ".join(_strip_comment(part) for part in [first, *conts])
 
 
 def _normalize(value):
-    value = _WS.sub(' ', value).strip()
+    value = _WS.sub(" ", value).strip()
     for ch in value:
         if unicodedata.category(ch) in _REJECTED_CATEGORIES or ord(ch) in _BIDI:
-            raise FrontmatterError('invalid_field')
+            raise FrontmatterError("invalid_field")
     return value
 
 
 def parse_frontmatter(data):
     """Parse the bounded frontmatter prefix of a skill/agent file. Never returns body text."""
     if not isinstance(data, (bytes, bytearray)):
-        raise TypeError('data must be bytes')
-    data = bytes(data[:FRONTMATTER_MAX_BYTES + 1])
+        raise TypeError("data must be bytes")
+    data = bytes(data[: FRONTMATTER_MAX_BYTES + 1])
     block, end = _find_block(data)
     try:
-        text = block.decode('utf-8', errors='strict')
+        text = block.decode("utf-8", errors="strict")
     except UnicodeDecodeError:
         raise _malformed() from None
-    lines = [line.rstrip('\r') for line in text.split('\n')]
+    lines = [line.rstrip("\r") for line in text.split("\n")]
     entries = _split_entries(lines)
     values = {key: _value(*entries[key]) for key in FIELDS if key in entries}
 
-    name = _WS.sub(' ', values.get('name', '')).strip()
+    name = _WS.sub(" ", values.get("name", "")).strip()
     if not name:
-        raise FrontmatterError('missing_name')
+        raise FrontmatterError("missing_name")
     if not CAP_ID.fullmatch(name):
-        raise FrontmatterError('invalid_name')
-    description = _normalize(values.get('description', ''))
+        raise FrontmatterError("invalid_name")
+    description = _normalize(values.get("description", ""))
     if not description:
-        raise FrontmatterError('missing_description')
+        raise FrontmatterError("missing_description")
     if len(description) > DESCRIPTION_MAX:
-        raise FrontmatterError('invalid_field')
-    when_to_use = _normalize(values.get('when_to_use', ''))
+        raise FrontmatterError("invalid_field")
+    when_to_use = _normalize(values.get("when_to_use", ""))
     if len(when_to_use) > WHEN_TO_USE_MAX:
-        raise FrontmatterError('invalid_field')
+        raise FrontmatterError("invalid_field")
     return {
-        'name': name,
-        'description': description,
-        'when_to_use': when_to_use,
-        'frontmatter_sha256': hashlib.sha256(data[:end]).hexdigest(),
+        "name": name,
+        "description": description,
+        "when_to_use": when_to_use,
+        "frontmatter_sha256": hashlib.sha256(data[:end]).hexdigest(),
     }
 
 
 def _read_prefix(path):
     """Read at most FRONTMATTER_MAX_BYTES + 1 bytes without following a final symlink."""
-    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+        | getattr(os, "O_BINARY", 0)
+    )
     fd = os.open(path, flags)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise FrontmatterError('not_a_file')
+            raise FrontmatterError("not_a_file")
         chunks = []
         remaining = FRONTMATTER_MAX_BYTES + 1
         while remaining > 0:
@@ -262,17 +305,17 @@ def _read_prefix(path):
                 break
             chunks.append(chunk)
             remaining -= len(chunk)
-        return b''.join(chunks)
+        return b"".join(chunks)
     finally:
         os.close(fd)
 
 
 def _component(root, rel):
-    parts = rel.split('/')
-    if parts[0] == 'plugins':
+    parts = rel.split("/")
+    if parts[0] == "plugins":
         plugin = parts[1]
         if not plugin.isprintable() or not 1 <= len(plugin) <= 128:
-            raise FrontmatterError('invalid_path')
+            raise FrontmatterError("invalid_path")
         return plugin
     return root.name
 
@@ -300,60 +343,62 @@ def collect_skill_declarations(root, taken_ids, is_safe):
     for index, (rel, path, role) in enumerate(candidates):
         try:
             if index >= MAX_SKILL_FILES:
-                raise FrontmatterError('file_limit')
+                raise FrontmatterError("file_limit")
             try:
-                rel.encode('utf-8')
-                validate_relpath(rel, 'skill path', _PathError)
+                rel.encode("utf-8")
+                validate_relpath(rel, "skill path", _PathError)
                 if any(unicodedata.category(c) in _REJECTED_CATEGORIES for c in rel):
-                    raise _PathError('invalid_path')
+                    raise _PathError("invalid_path")
             except (_PathError, UnicodeEncodeError):
-                raise FrontmatterError('invalid_path') from None
+                raise FrontmatterError("invalid_path") from None
             component = _component(root, rel)
             try:
                 if not is_safe(root, path):
-                    raise FrontmatterError('symlink')
+                    raise FrontmatterError("symlink")
                 if not path.is_file():
-                    raise FrontmatterError('not_a_file')
+                    raise FrontmatterError("not_a_file")
                 data = _read_prefix(path)
             except OSError:
-                raise FrontmatterError('read_error') from None
+                raise FrontmatterError("read_error") from None
             parsed = parse_frontmatter(data)
-            if parsed['name'] in taken:
-                raise FrontmatterError('duplicate_capability_id')
+            if parsed["name"] in taken:
+                raise FrontmatterError("duplicate_capability_id")
         except FrontmatterError as exc:
             # A path that is not valid UTF-8 is reported with its bad bytes escaped.
-            safe_rel = rel.encode('utf-8', 'backslashreplace').decode('utf-8')
-            skipped.append({'path': safe_rel, 'reason': exc.reason})
+            safe_rel = rel.encode("utf-8", "backslashreplace").decode("utf-8")
+            skipped.append({"path": safe_rel, "reason": exc.reason})
             continue
-        taken.add(parsed['name'])
-        declarations.append({
-            'path': rel,
-            'role': role,
-            'component': component,
-            'capability_id': parsed['name'],
-            'summary': parsed['description'],
-            'responsibility': parsed['when_to_use'],
-            'frontmatter_sha256': parsed['frontmatter_sha256'],
-        })
+        taken.add(parsed["name"])
+        declarations.append(
+            {
+                "path": rel,
+                "role": role,
+                "component": component,
+                "capability_id": parsed["name"],
+                "summary": parsed["description"],
+                "responsibility": parsed["when_to_use"],
+                "frontmatter_sha256": parsed["frontmatter_sha256"],
+            }
+        )
 
     by_reason = {}
     for item in skipped:
-        by_reason[item['reason']] = by_reason.get(item['reason'], 0) + 1
+        by_reason[item["reason"]] = by_reason.get(item["reason"], 0) + 1
     coverage = {
-        'patterns_checked': [pattern for pattern, _ in SKILL_PATTERNS],
-        'fields_read': list(FIELDS),
-        'semantics': DECLARATION_SOURCE + '; frontmatter only, bodies not read',
-        'limits': {
-            'frontmatter_max_bytes': FRONTMATTER_MAX_BYTES,
-            'frontmatter_max_lines': FRONTMATTER_MAX_LINES,
-            'max_files': MAX_SKILL_FILES,
-            'max_candidates': MAX_SKILL_CANDIDATES,
+        "patterns_checked": [pattern for pattern, _ in SKILL_PATTERNS],
+        "fields_read": list(FIELDS),
+        "semantics": DECLARATION_SOURCE + "; frontmatter only, bodies not read",
+        "limits": {
+            "frontmatter_max_bytes": FRONTMATTER_MAX_BYTES,
+            "frontmatter_max_lines": FRONTMATTER_MAX_LINES,
+            "max_files": MAX_SKILL_FILES,
+            "max_candidates": MAX_SKILL_CANDIDATES,
         },
-        'candidates_found': len(candidates),
-        'indexed': len(declarations),
-        'skipped': skipped[:MAX_SKIPPED_LISTED],
-        'skipped_count': len(skipped),
-        'skipped_by_reason': dict(sorted(by_reason.items())),
-        'truncated': truncated,
+        "candidates_found": len(candidates),
+        "indexed": len(declarations),
+        "skipped": skipped[:MAX_SKIPPED_LISTED],
+        "skipped_count": len(skipped),
+        "skipped_by_reason": dict(sorted(by_reason.items())),
+        "truncated": truncated,
     }
     return declarations, coverage

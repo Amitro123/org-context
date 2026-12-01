@@ -23,7 +23,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       # PyYAML is only the test-time oracle of tests/test_ci_yaml_differential.py, never a dependency.
-      - run: python -m pip install pyyaml mypy
+      - run: python -m pip install pyyaml mypy ruff==0.16.9
+      - run: python -m ruff format --check org_context tests
       - run: python -m mypy org_context --ignore-missing-imports
       - run: python -m unittest discover -s tests -v
         env:
