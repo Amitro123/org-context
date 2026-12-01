@@ -1,1 +1,4 @@
 __version__ = "0.1.0"
+
+GRAPH_SCHEMA_VERSION = "0.1"
+DEPENDENCY_SCHEMA_VERSION = 1

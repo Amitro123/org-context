@@ -6,10 +6,9 @@ import unicodedata
 from typing import Any
 
 from .discovery import PROJECT_ID_PATTERN
-from .limits import MAX_EVIDENCE_OFFSET
+from .limits import MAX_CONTENT_BYTES, MAX_EVIDENCE_OFFSET
 
 HASH = re.compile(PROJECT_ID_PATTERN)  # project and evidence ids are both sha256 hex
-MAX_CONTENT_BYTES = 256000
 MAX_PAGE = 4000
 
 _FENCE_BEGIN = "<<UNTRUSTED REPOSITORY TEXT"
@@ -98,6 +97,8 @@ def read_evidence(context: Any, args: dict[str, Any]) -> dict[str, Any]:
     pid = args["project_id"]
     eid = args["evidence_id"]
     offset = args.get("offset", 0)
+    # Default 1500 matches the project_card excerpt length; max 4000 allows
+    # larger pages for callers that explicitly request them.
     limit = args.get("limit", 1500)
     if not valid_hash(pid) or not valid_hash(eid):
         raise ValueError("Use full scanned project/evidence IDs, not paths")

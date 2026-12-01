@@ -191,10 +191,12 @@ class Session:
                     "content": [{"type": "text", "text": str(exc)}],
                     "isError": True,
                 }
-            except (
-                Exception
-            ) as exc:  # last resort: keep the server alive, but never silently
+            except Exception as exc:  # noqa: BLE001 - deliberate catch-all: keep the server alive and log
                 log.exception("tool %s failed: %s", name, type(exc).__name__)
+                # error_type is intentionally included: it exposes only the exception
+                # class name (e.g. "RuntimeError"), never the message or traceback.
+                # This helps the client distinguish transient failures from bugs
+                # without leaking repository content through error messages.
                 value = {
                     "content": [{"type": "text", "text": "Context read failed"}],
                     "isError": True,

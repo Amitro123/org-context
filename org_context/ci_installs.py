@@ -8,10 +8,11 @@ counted by reason; no text from the file is ever recorded in the counts.
 
 import re
 
-from .workflow_refs import _BLOCK_SCALAR, _scalar
+from .limits import MAX_CI_LINE as MAX_LINE
+from .text_utils import BLOCK_SCALAR as _BLOCK_SCALAR
+from .text_utils import scalar as _scalar
 
 MAX_CI_INSTALLS = 50
-from .limits import MAX_CI_LINE as MAX_LINE
 
 MAX_CONTINUATION = 20
 MAX_NAME = 100

@@ -6,7 +6,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from . import coverage_hints
+from . import DEPENDENCY_SCHEMA_VERSION, coverage_hints
 from .discovery import SNAPSHOT_LIMITS, snapshot
 from .discovery import call as discovery_call
 from .limits import MAX_OFFSET
@@ -205,7 +205,10 @@ class Context:
                     "unknowns": base["unknowns"]
                     + ["No reviewed blueprint linked to this scanned project"],
                 }
-            if base["coverage"].get("dependency_schema_version") != 1:
+            if (
+                base["coverage"].get("dependency_schema_version")
+                != DEPENDENCY_SCHEMA_VERSION
+            ):
                 base["unknowns"].append(
                     "Dependency-spec completeness is unverified for this legacy snapshot; rescan required"
                 )

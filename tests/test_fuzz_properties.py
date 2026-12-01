@@ -13,7 +13,7 @@ import unittest
 from collections import Counter
 
 from org_context.ci_installs import ci_install_declarations
-from org_context.skill_frontmatter import _split_entries, FIELDS
+from org_context.skill_frontmatter import FIELDS, _split_entries
 from org_context.workflow_refs import _scalar
 
 

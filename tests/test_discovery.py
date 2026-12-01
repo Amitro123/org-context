@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from org_context.discovery import call
+from org_context.discovery import call, snapshot
 
 
 class DiscoveryTests(unittest.TestCase):
@@ -140,6 +140,15 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(before, self.path.read_bytes())
         with self.assertRaises(sqlite3.OperationalError):
             self.ctx.db.execute("DELETE FROM projects")
+
+    def test_nested_snapshots(self):
+        """M-06: snapshot() can be re-entered without name collision."""
+        with snapshot(self.ctx.db):
+            r1 = call(self.ctx, "list_projects", {})
+            with snapshot(self.ctx.db):
+                r2 = call(self.ctx, "list_projects", {})
+            self.assertEqual(len(r1["projects"]), len(r2["projects"]))
+        self.assertFalse(self.ctx.db.in_transaction)
 
 
 if __name__ == "__main__":
