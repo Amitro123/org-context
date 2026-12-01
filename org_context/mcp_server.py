@@ -11,10 +11,10 @@ from .evidence_pages import READ_TOOL,read_evidence,add_scan_root
 from .discovery import DISCOVERY_TOOLS,NAMES as DISCOVERY_NAMES,PAGING,call as discovery_call,snapshot
 log=logging.getLogger('org_context.mcp')  # stderr only: stdout is the protocol channel
 VERSION='2025-03-26'
-MAX_LINE=16384
+from .limits import MAX_MCP_LINE as MAX_LINE,MAX_OFFSET,MAX_RESPONSE_CHARS
 HARD_LIMIT=1_048_576
 PROJECT_SCHEMA={'type':'object','properties':{'project_id':{'type':'string','pattern':'^'+CARD_PROJECT_ID_PATTERN+'$'}},'required':['project_id'],'additionalProperties':False}
-CARD_SCHEMA={'type':'object','properties':{'project_id':{'type':'string','pattern':'^'+CARD_PROJECT_ID_PATTERN+'$'},'evidence_offset':{'type':'integer','minimum':0,'maximum':100000},'evidence_limit':{'type':'integer','minimum':1,'maximum':20},'evidence_kind':{'type':'string','enum':list(EVIDENCE_KINDS)},'evidence_path':{'type':'string','minLength':1,'maxLength':256}},'required':['project_id'],'additionalProperties':False}
+CARD_SCHEMA={'type':'object','properties':{'project_id':{'type':'string','pattern':'^'+CARD_PROJECT_ID_PATTERN+'$'},'evidence_offset':{'type':'integer','minimum':0,'maximum':MAX_OFFSET},'evidence_limit':{'type':'integer','minimum':1,'maximum':20},'evidence_kind':{'type':'string','enum':list(EVIDENCE_KINDS)},'evidence_path':{'type':'string','minLength':1,'maxLength':256}},'required':['project_id'],'additionalProperties':False}
 TOOLS=[
  {'name':'project_card','description':'Read scanned project evidence (paged/filterable), dependencies and coverage, or a synthetic reference card. evidence_limit is 1..20. evidence_kind filters evidence only (dependencies are the root dependencies array, not an evidence kind). Workflow evidence carries lexical references only: empty workflow_declarations.references does NOT mean a pipeline does not deploy (deploy steps, IaC and collector configuration are not classified or indexed); read coverage.workflow_body_semantics, deploy_steps_classified, workflow_body.path_mentions (non-authoritative) and coverage.not_indexed_path_patterns_suggested (suggestions, not scan results).','inputSchema':CARD_SCHEMA},
  {'name':'get_reference_blueprint','description':'Read a synthetic reference; real scanned projects return not_available unless a reference is separately supported. Takes project_id only; any other property is rejected.','inputSchema':PROJECT_SCHEMA}]
@@ -66,7 +66,7 @@ class Session:
                     result=self.context.call(name,arguments,include_content=self.evidence_pages)
                     if name=='project_card': result=add_scan_root(self.context,result)
                 text=json.dumps(result,ensure_ascii=True)
-                if len(text)>200000: raise ValueError('Result too large; narrow inventory')
+                if len(text)>MAX_RESPONSE_CHARS: raise ValueError('Result too large; narrow inventory')
                 value={'content':[{'type':'text','text':text}],'isError':False}
             except ValueError as exc: value={'content':[{'type':'text','text':str(exc)}],'isError':True}
             except Exception as exc:  # last resort: keep the server alive, but never silently

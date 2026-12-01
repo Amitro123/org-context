@@ -221,10 +221,11 @@ back schema/data changes; failed source parsing does not start the migration.
 ## Limits and safety
 
 Trusted local single-user use only. No Azure/DevOps connectors, LLM, Serena,
-cloud actions, shell tools or agent repair automation. The fixed git rev-parse
-command reads local metadata; scanned application code is never executed.
+cloud actions, shell tools or agent repair automation. The two fixed git rev-parse
+commands read local metadata of the repository containing the scan root, run with
+GIT_* variables dropped and the system git config disabled; scanned application code is never executed.
 Root/descendant symlinks are rejected or skipped. Per-file limit: 256 KB;
-aggregate: 2 MB (manifest-referenced files count too); bounded discovery: 128 candidates. Oversized files are reported (an oversized capability manifest fails the root scan instead);
+aggregate: 2 MB (manifest-referenced files count too); bounded discovery: 128 existing candidate files (workflows are dropped first; the manifest and dependency files are kept). Oversized files, files over the aggregate budget and files over the discovery cap are recorded in `skipped` coverage instead of aborting the scan (an oversized or over-budget capability manifest still fails the root scan);
 parse errors preserve that root's old snapshot. Multi-root scans commit per root.
 
 This is NOT a secret scanner or a sandbox against concurrent malicious file
@@ -238,8 +239,8 @@ Default MCP project cards expose evidence metadata, not retained document bodies
 `--evidence-pages` explicitly enables excerpts and the read_evidence tool. It is
 not authorization, secret detection or redaction; paths and metadata can also be
 sensitive. Default graph export omits bodies; local `export --include-content`
-includes them explicitly. The local diagnostic CLI `show` still returns retained
-bodies, and the separate synthetic blueprint tool still returns fixture claims.
+includes them explicitly. The local diagnostic CLI `show` omits retained bodies unless
+`--content` is given and pages with `--limit`/`--offset`; `search` is paged the same way. Read commands open the database read-only and never create it. The separate synthetic blueprint tool still returns fixture claims.
 Do not treat the MCP flag as a filesystem/DB access boundary.
 
 The stdio server frames binary input by newline with the existing bounded line
@@ -251,12 +252,26 @@ failures close after an error because safe resynchronization is unavailable.
 
 ## Continuous integration
 
-A GitHub Actions workflow runs the unittest suite on Ubuntu and Windows with
+A GitHub Actions workflow runs mypy (non-strict) and the unittest suite on Ubuntu and Windows with
 Python 3.11, 3.12 and 3.13. A passing run reports test results for those
 combinations only; it is not a security review or a production-readiness claim.
 The workflow also installs PyYAML for one test only
 (`tests/test_ci_yaml_differential.py`, which compares the CI extractor with
 PyYAML on generated workflows). PyYAML is a test-time oracle, never a dependency;
-the test is skipped when it is missing.
+the test is skipped when it is missing locally (`pip install -e .[dev]`), and CI sets
+`ORG_CONTEXT_REQUIRE_ORACLE=1` so a missing PyYAML fails instead.
+
+### Version numbers
+
+Four versions are independent; none implies another.
+
+| What | Where | Value | Changes when |
+|---|---|---|---|
+| Package | `org_context.__version__` (pyproject reads it) | 0.1.0 | a release is cut |
+| SQLite inventory | `PRAGMA user_version` | 1 | the storage layout changes; unknown layouts are refused for writing |
+| Export graph | `schema_version` in `export` | 0.1 | the exported node/edge shape changes |
+| Capability manifest | `schema_version` in `org-context.manifest.json` | 1 | the manifest format changes |
+
+Shared numeric caps live in `org_context/limits.py`.
 
 Owner must choose a license before external reuse; no license grant is included.

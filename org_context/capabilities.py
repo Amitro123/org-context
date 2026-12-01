@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 from . import coverage_hints, empty_results
+from .limits import MAX_OFFSET
 from .validation import CAP_ID, require_text, validate_relpath
 from .discovery import PROJECT_ID_PATTERN, PROJECT_ID_RE, SNAPSHOT_LIMITS, snapshot
 
@@ -42,7 +43,7 @@ CAPABILITY_TOOL = {
             'query': {'type': 'string', 'minLength': 1, 'maxLength': 160},
             'role': {'type': 'string', 'minLength': 1, 'maxLength': 64},
             'project_id': {'type': 'string', 'pattern': '^' + PROJECT_ID_PATTERN + '$'},
-            'offset': {'type': 'integer', 'minimum': 0, 'maximum': 100000},
+            'offset': {'type': 'integer', 'minimum': 0, 'maximum': MAX_OFFSET},
             'limit': {'type': 'integer', 'minimum': 1, 'maximum': 20},
         },
         'required': ['query'],
@@ -288,7 +289,7 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         raise ValueError('project_id must be a full 64-character scanned project ID')
     offset = args.get('offset', 0)
     limit = args.get('limit', 20)
-    if type(offset) is not int or not 0 <= offset <= 100000 or type(limit) is not int or not 1 <= limit <= 20:
+    if type(offset) is not int or not 0 <= offset <= MAX_OFFSET or type(limit) is not int or not 1 <= limit <= 20:
         raise ValueError('offset must be 0..100000 and limit 1..20')
 
     base_meta = {

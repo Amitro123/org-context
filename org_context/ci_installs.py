@@ -10,7 +10,7 @@ import re
 from .workflow_refs import _BLOCK_SCALAR, _scalar
 
 MAX_CI_INSTALLS = 50
-MAX_LINE = 4096
+from .limits import MAX_CI_LINE as MAX_LINE
 MAX_CONTINUATION = 20
 MAX_NAME = 100
 MAX_SPEC = 80

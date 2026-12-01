@@ -4,6 +4,7 @@ import re
 from typing import Any
 from . import empty_results
 from .ci_installs import normalize
+from .limits import MAX_OFFSET
 
 # Single source of truth for scanned project IDs (sha256 hex) used by schemas and validators.
 PROJECT_ID_PATTERN=r'[0-9a-f]{64}'
@@ -16,7 +17,7 @@ def dependency_where(technology,eco=None):
     if eco: sql+=' AND d.ecosystem=?'; params.append(eco)
     return sql,params
 
-PAGING={'offset':{'type':'integer','minimum':0,'maximum':100000},'limit':{'type':'integer','minimum':1,'maximum':50}}
+PAGING={'offset':{'type':'integer','minimum':0,'maximum':MAX_OFFSET},'limit':{'type':'integer','minimum':1,'maximum':50}}
 DISCOVERY_TOOLS=[
  {'name':'list_projects','description':'Discover scanned project IDs, names, local scan roots and snapshot versions. Entries are scan roots, not necessarily distinct repositories.','inputSchema':{'type':'object','properties':PAGING,'additionalProperties':False}},
  {'name':'shared_dependencies','description':'Compare package declarations across scanned projects, with evidence and specification differences. Differences do not establish installed-version conflicts. With a single scan root the result is always empty (single_scan_root: true); that is expected. An empty page carries empty_result: kind is no_sources_in_scope (nothing of this kind is mapped in the query scope), no_match_in_scope (such declarations exist but none matched) or end_of_pagination (matches exist; the offset is past the last), with scope and source counts. None of them means the thing is absent or unused.','inputSchema':{'type':'object','properties':{**PAGING,'ecosystem':{'type':'string','enum':['python','npm']},'project_ids':{'type':'array','minItems':2,'maxItems':10,'uniqueItems':True,'items':{'type':'string','pattern':'^'+PROJECT_ID_PATTERN+'$'}}},'additionalProperties':False}}]
@@ -94,7 +95,7 @@ def snapshot(db):
 
 def paging(args,default_limit=20):
     offset=args.get('offset',0); limit=args.get('limit',default_limit)
-    if type(offset) is not int or not 0<=offset<=100000 or type(limit) is not int or not 1<=limit<=50:
+    if type(offset) is not int or not 0<=offset<=MAX_OFFSET or type(limit) is not int or not 1<=limit<=50:
         raise ValueError('offset must be 0..100000 and limit 1..50')
     return offset,limit
 

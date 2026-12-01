@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -92,9 +93,15 @@ def workflow_actions(text,notes):
         else: notes['unsupported_expression']+=1
     return actions
 
+def _git_env():
+    """Environment for the two fixed git calls: no inherited GIT_DIR/GIT_WORK_TREE/GIT_CONFIG_* and no system config."""
+    env={k:v for k,v in os.environ.items() if not k.upper().startswith('GIT_')}
+    env['GIT_CONFIG_NOSYSTEM']='1'
+    return env
+
 def commit(root):
     try:
-        r=subprocess.run(['git','-C',str(root),'rev-parse','--verify','HEAD'],check=True,capture_output=True,text=True,timeout=5)
+        r=subprocess.run(['git','-C',str(root),'rev-parse','--verify','HEAD'],check=True,capture_output=True,text=True,timeout=5,env=_git_env())
         value=r.stdout.strip()
         return value if re.fullmatch(r'[0-9a-f]{40,64}',value) else None
     except (OSError,subprocess.SubprocessError):
@@ -102,7 +109,7 @@ def commit(root):
 
 def git_root_info(root):
     try:
-        r=subprocess.run(['git','-C',str(root),'rev-parse','--show-prefix'],check=True,capture_output=True,text=True,timeout=5)
+        r=subprocess.run(['git','-C',str(root),'rev-parse','--show-prefix'],check=True,capture_output=True,text=True,timeout=5,env=_git_env())
         raw=r.stdout
         if raw.endswith('\r\n'): raw=raw[:-2]
         elif raw.endswith('\n'): raw=raw[:-1]

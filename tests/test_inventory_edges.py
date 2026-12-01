@@ -80,8 +80,10 @@ class SavepointTests(unittest.TestCase):
 
 class VersionAndShowTests(FollowupCase):
     def test_server_version_matches_package_and_metadata(self):
-        project=tomllib.loads((ROOT/'pyproject.toml').read_text(encoding='utf-8'))['project']['version']
-        self.assertEqual(project,__version__)
+        meta=tomllib.loads((ROOT/'pyproject.toml').read_text(encoding='utf-8'))
+        # One source of truth: pyproject reads the version from the package attribute.
+        self.assertIn('version',meta['project']['dynamic'])
+        self.assertEqual(meta['tool']['setuptools']['dynamic']['version'],{'attr':'org_context.__version__'})
         self.write('requirements.txt','requests\n');cli.scan(self.db,self.repo);self.db.close()
         context=Context(self.path);self.addCleanup(context.close)
         response=Session(context).handle({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'t','version':'1'}}})

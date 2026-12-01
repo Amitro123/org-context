@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 from typing import Any
 import sqlite3
+from .limits import MAX_OFFSET
 from .discovery import SNAPSHOT_LIMITS, call as discovery_call, snapshot
 from .reference import Context as ReferenceContext
 from . import coverage_hints
@@ -18,7 +19,7 @@ def _parse_evidence_args(arguments):
     limit=arguments.get('evidence_limit',20)
     kind=arguments.get('evidence_kind')
     path=arguments.get('evidence_path')
-    if type(offset) is not int or not 0<=offset<=100000:
+    if type(offset) is not int or not 0<=offset<=MAX_OFFSET:
         raise ValueError('evidence_offset must be 0..100000')
     if type(limit) is not int or not 1<=limit<=20:
         raise ValueError('evidence_limit must be 1..20')

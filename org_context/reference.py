@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+from .limits import MAX_REFERENCE_BYTES
 from pathlib import Path
 import re
 import sqlite3
@@ -84,7 +85,7 @@ class Context:
             result["available_claims"] = [c["id"] for c in claims]
         else:
             result["claims"] = [{**c,"support_status":"synthetic_fixture_assertion","extraction_method":"explicit_fixture_import"} for c in claims]
-        if len(json.dumps(result).encode()) > 100_000:
+        if len(json.dumps(result).encode()) > MAX_REFERENCE_BYTES:
             raise ValueError("Response too large")
         return result
 

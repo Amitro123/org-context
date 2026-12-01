@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import logging
 from pathlib import Path
 import re
 import sqlite3
@@ -91,6 +92,9 @@ def read_cases(path):
     if len(raw)>MAX_CASE_BYTES: raise ValueError('Case file too large')
     return json.loads(raw),hashlib.sha256(raw).hexdigest()
 
+log=logging.getLogger('org_context.retrieval_eval')
+log.addHandler(logging.NullHandler())  # library import stays silent; the __main__ block attaches stderr
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--db',required=True);p.add_argument('--cases',required=True);p.add_argument('--output')
     a=p.parse_args(argv);db=None
@@ -112,8 +116,10 @@ def main(argv=None):
         else:sys.stdout.write(text)
         return 0 if report['counts']['PASS']==len(report['cases']) else 1
     except (OSError,ValueError,sqlite3.Error,RecursionError):
-        sys.stderr.write('Retrieval evaluation setup failed; check database, case schema and output location.\n');return 2
+        log.error('Retrieval evaluation setup failed; check database, case schema and output location.');return 2
     finally:
         if db is not None:db.close()
 
-if __name__=='__main__':raise SystemExit(main())
+if __name__=='__main__':
+    logging.basicConfig(stream=sys.stderr,format='%(message)s')
+    raise SystemExit(main())
