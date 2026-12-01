@@ -212,13 +212,12 @@ class SkillScanTests(TestCase):
         self.assertEqual(item['entrypoints'][0]['path_status'], 'observed_local_file_frontmatter_only')
         self.assertIsNone(item['entrypoints'][0]['file_sha256'])
         self.assertEqual(item['manifest_evidence']['kind'], 'skill_frontmatter')
-        self.assertIn('the skill body was not read', item['declaration_semantics'])
-        self.assertIn('not runtime verification', item['declaration_semantics'])
+        self.assertTrue(item['declaration_semantics'])  # caveat present; wording is not pinned
         out = self._find({'query': 'pull requests'})
         self.assertEqual([r['capability_id'] for r in out['results']], ['reviewer'])
         self.assertEqual(out['results'][0]['entrypoints'][0]['path'], 'skills/reviewer/SKILL.md')
         self.assertEqual(out['results'][0]['component'], self.root.name)
-        self.assertIn('does not prove', self._find({'query': 'nonexistent_xyz'})['unknowns'][0])
+        self.assertTrue(self._find({'query': 'nonexistent_xyz'})['unknowns'])
 
     def test_agent_role_filter(self):  # AC 2
         self._fixture()

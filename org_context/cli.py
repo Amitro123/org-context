@@ -9,6 +9,7 @@ import re
 import sqlite3
 import subprocess
 import tomllib
+from typing import Any
 from .capabilities import MANIFEST_FILENAME, parse_capability_manifest
 from . import skill_frontmatter
 from .workflow_refs import pipeline_metadata
@@ -135,8 +136,8 @@ def require_list(value,label):
     if not isinstance(value,list): raise SourceFormatError(label+' must be a list')
     return value
 
-def parse_with_notes(name,text):
-    notes=Counter(); structures=[]; result=[]
+def parse_with_notes(name: str,text: str) -> tuple[list[tuple[str,str,str,str]],Counter[str],list[dict[str,str]]]:
+    notes: Counter[str]=Counter(); structures: list[dict[str,str]]=[]; result: list[tuple[str,str,str,str]]=[]
     if is_requirements(name):
         scope='runtime' if name=='requirements.txt' else 'requirements:'+name[len('requirements-'):-4]
         for line in text.splitlines():
@@ -192,12 +193,12 @@ def safe(root,path):
         if current.is_symlink(): return False
     return path.resolve().is_relative_to(root)
 
-def scan(db,supplied):
+def scan(db: sqlite3.Connection,supplied: str | Path) -> dict[str,Any]:
     path=Path(supplied).expanduser()
     if path.is_symlink(): raise ValueError('Root symlinks are not accepted')
     root=path.resolve(strict=True)
     if not root.is_dir(): raise ValueError('Root must be a directory')
-    pid=digest(str(root)); records=[]; deps=[]; caps=[]; skipped=[]; checked=[]; missing=[]; omitted=[]; structures=[]; workflow_refs={}; workflow_mentions={}
+    pid=digest(str(root)); records: list[Any]=[]; deps: list[Any]=[]; caps: list[Any]=[]; skipped: list[dict[str,Any]]=[]; checked: list[str]=[]; missing: list[str]=[]; omitted: list[dict[str,Any]]=[]; structures: list[dict[str,Any]]=[]; workflow_refs: dict[str,Any]={}; workflow_mentions: dict[str,Any]={}
     found={root/n for n in ALLOWED}
     for pattern in PATTERNS: found.update(root.glob(pattern))
     # The cap counts only files that exist, and workflows are the first to be dropped: manifests and
@@ -213,7 +214,7 @@ def scan(db,supplied):
     candidates=sorted(candidates+present,key=str)
     # One read/accounting mechanism for the main scan and manifest references: a file is read
     # once per scan and its bytes are charged once, whichever side reaches it first.
-    budget={'used':0,'limit':SCAN_TOTAL_BYTES,'seen':{},'reads':{},'charged':set()}
+    budget: dict[str,Any]={'used':0,'limit':SCAN_TOTAL_BYTES,'seen':{},'reads':{},'charged':set()}
     for source in candidates:
         name=source.relative_to(root).as_posix()
         if not safe(root,source):
@@ -233,7 +234,7 @@ def scan(db,supplied):
                     if name==MANIFEST_FILENAME: raise SourceFormatError('manifest exceeds the remaining scan size budget')
                     skipped.append({'path':name,'reason':'scan_budget_exceeded'}); continue
                 budget['charged'].add(name); budget['used']+=len(raw)
-            text=raw.decode('utf-8'); extracted,notes,found=parse_with_notes(name,text)
+            text=raw.decode('utf-8'); extracted,notes,parsed_structures=parse_with_notes(name,text)
             sha=hashlib.sha256(raw).hexdigest(); eid=digest(pid+':'+name+':'+sha)
             content=None; kind='manifest'; method='structured_parser'
             if name.endswith('/plugin.json') or name.endswith('/marketplace.json'):
@@ -265,7 +266,7 @@ def scan(db,supplied):
         records.append((eid,pid,name,sha,kind,method,content)); checked.append(name)
         deps.extend((pid,*d,eid) for d in extracted)
         omitted.extend({'path':name,'reason':reason,'count':count} for reason,count in sorted(notes.items()))
-        structures.extend({'path':name,**item} for item in found)
+        structures.extend({'path':name,**item} for item in parsed_structures)
     skill_decls,skill_coverage=skill_frontmatter.collect_skill_declarations(root,{c[3] for c in caps},safe)
     for decl in skill_decls:
         sha=decl['frontmatter_sha256']; eid=digest(pid+':'+decl['path']+':'+sha)
@@ -296,7 +297,7 @@ def scan(db,supplied):
         db.execute('INSERT OR REPLACE INTO scan_coverage VALUES(?,?)',(pid,json.dumps(coverage)))
     return {'project_id':pid,'name':root.name,'evidence_count':len(records),'dependency_count':len(deps),'declaration_count':declaration_count,'capability_count':len(caps),'skipped':skipped,'coverage':coverage}
 
-def show(db,value,*,include_content=True,limit=None,offset=0):
+def show(db: sqlite3.Connection,value: str,*,include_content: bool=True,limit: int | None=None,offset: int=0) -> dict[str,Any]:
     """Project detail. The CLI passes include_content=False and a page size; library callers keep the full view."""
     rows=db.execute('SELECT * FROM projects WHERE id=? OR name=?',(value,value)).fetchall()
     if len(rows)!=1: raise ValueError('Missing or ambiguous project; use full ID from list')
@@ -312,7 +313,7 @@ def show(db,value,*,include_content=True,limit=None,offset=0):
     result['scan_coverage']=json.loads(coverage[0]) if coverage else None
     return result
 
-def graph(db,*,include_content=False):
+def graph(db: sqlite3.Connection,*,include_content: bool=False) -> dict[str,Any]:
     nodes=[{'type':'Project',**dict(r)} for r in db.execute('SELECT * FROM projects ORDER BY id')]; edges=[]; seen=set()
     evidence_columns='id,project_id,path,sha256,kind,method'+(',content' if include_content else '')
     for row in db.execute('SELECT '+evidence_columns+' FROM evidence ORDER BY id'):

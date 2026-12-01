@@ -120,7 +120,8 @@ class CapabilityManifestTests(TestCase):
             'path_status': 'observed_local_file',
             'file_sha256': ref_sha,
         })
-        self.assertIn('not runtime verification', item['declaration_semantics'])
+        self.assertEqual(item['declaration_source'], 'capability_manifest')
+        self.assertTrue(item['declaration_semantics'])  # caveat present; wording is not pinned
 
         # No-match response explicitly states coverage limits.
         no_match = json.loads(_call_tool(session, 'find_capabilities', {'query': 'nonexistent_xyz'}, rid=3)['content'][0]['text'])

@@ -187,7 +187,7 @@ carries its scope). The result `semantics` stays `declared_dependency; not runti
 ## 4. Acceptance criteria
 
 Each is a `unittest` case in a new `tests/test_ci_installs.py` (using `cli.connect`, `cli.scan`,
-`discovery.call`/`Context` like `tests/test_followup_hardening.py`), unless stated.
+`discovery.call`/`Context` like `tests/test_workflow_references.py`), unless stated.
 
 1. A fixture `.github/workflows/ci.yml` with steps `run: pip install pytest` and
    `run: npm i -g pkg@1.2.3`: after `cli.scan`, `find_projects_using({"technology":"pytest"})`
@@ -226,8 +226,8 @@ Each is a `unittest` case in a new `tests/test_ci_installs.py` (using `cli.conne
    counted as `duplicate_declaration`.
 10. Existing `uses:` behaviour unchanged: the existing suite passes unmodified
     (`python -m unittest discover -s tests -v`), in particular
-    `tests/test_followup_hardening.py::WorkflowReferenceTests`, `tests/test_pilot_coverage.py`, and
-    `tests/test_review_round3_regressions.py`/`round4` pipeline tests; GitHub workflow evidence
+    `tests/test_workflow_references.py::WorkflowReferenceTests`, `tests/test_pilot_coverage.py`, and
+    `tests/test_workflow_templates.py`/`round4` pipeline tests; GitHub workflow evidence
     `content` still contains exactly `declared_action_references` and `semantics`.
 11. Docs: `README.md` "Extraction and coverage", `docs/WORKFLOW_EXTRACTION.md` and
     `docs/MCP_DEMO.md` describe the `ci-install:<path>` scope, the recognized commands, the counted
@@ -278,10 +278,10 @@ Relevant code (checked):
   `projects`/`evidence`, python name normalized, npm lowercased, returns `scope`, `specification`,
   `path`. `discovery.py:59-77` `shared_dependencies`: groups across all scopes. No change.
 - `org_context/inventory_context.py:68-91` project_card coverage/workflow_declarations: no change.
-- `tests/test_followup_hardening.py:16-58` `WORKFLOW` fixture and `WorkflowReferenceTests` (exact
+- `tests/test_workflow_references.py:16-58` `WORKFLOW` fixture and `WorkflowReferenceTests` (exact
   `omitted` dict expectations for uses:); `36-42` `FollowupCase` fixture helpers to copy.
-- `tests/test_pilot_coverage.py:26-64`, `tests/test_review_round3_regressions.py:118-149`,
-  `tests/test_review_round4_regressions.py:~277`: Azure fixtures with `- script:` bodies; they
+- `tests/test_pilot_coverage.py:26-64`, `tests/test_workflow_templates.py:118-149`,
+  `tests/test_azure_workflow_contexts.py:~277`: Azure fixtures with `- script:` bodies; they
   assert on `pipeline_metadata`/card output and SENTINEL absence, so they must keep passing (the
   script bodies there contain no install commands, so no new rows).
 
@@ -302,4 +302,4 @@ Test commands:
 
 - `python -m unittest discover -s tests -v` (full suite; the CI command in `.github/workflows/tests.yml:25`)
 - `python -m unittest tests.test_ci_installs -v`
-- `python -m unittest tests.test_followup_hardening tests.test_pilot_coverage tests.test_review_round3_regressions tests.test_review_round4_regressions -v`
+- `python -m unittest tests.test_workflow_references tests.test_pilot_coverage tests.test_workflow_templates tests.test_azure_workflow_contexts -v`

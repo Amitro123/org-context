@@ -1,4 +1,5 @@
 """Optional bounded capability manifest parsing and read-only discovery."""
+from typing import Any
 import hashlib
 import json
 from pathlib import Path
@@ -269,7 +270,7 @@ def _explain_empty(context, scope, role, pid, total, offset):
         empty_results.END_OF_PAGES, 'find_capabilities', scope, sources, total_matches=total)
 
 
-def find_capabilities(context, args):
+def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
     """Search declared capabilities within one consistent SQLite read snapshot."""
     if not isinstance(args, dict):
         raise ValueError('arguments must be an object')

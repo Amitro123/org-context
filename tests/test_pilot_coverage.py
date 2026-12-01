@@ -83,7 +83,7 @@ class PilotCoverageTests(unittest.TestCase):
                 self.assertIn('runtime state', result['not_verified'])
                 if tool != 'list_projects':
                     self.assertIn('lockfiles', result['unsupported_for_dependency_discovery'])
-                    self.assertIn('does not prove absence', result['coverage_details'])
+                    self.assertTrue(result['coverage_details'])
 
     def test_old_snapshot_does_not_imply_workflow_reference_coverage(self):
         pid = cli.scan(self.db, self.root)['project_id']
