@@ -82,7 +82,7 @@ class ScanLimitTests(TmpCase):
         wf = self.repo / '.github' / 'workflows'; wf.mkdir(parents=True)
         for i in range(5): (wf / f'w{i}.yml').write_text('on: push\n')
         db = cli.connect(':memory:')
-        with mock.patch.object(cli, 'MAX_FILES', 17):
+        with mock.patch.object(cli, 'MAX_FILES', 3):
             result = cli.scan(db, self.repo)
         self.assertTrue([s for s in result['skipped'] if s['reason'] == 'discovery_limit'])
         self.assertGreater(len(result['coverage']['checked']), 0)
@@ -100,3 +100,59 @@ class ScanLimitTests(TmpCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class InspectorFollowUpTests(TmpCase):
+    def test_discovery_limit_keeps_manifest_and_dependency_files(self):
+        wf = self.repo / '.github' / 'workflows'; wf.mkdir(parents=True)
+        for i in range(6): (wf / f'w{i}.yml').write_text('on: push\n')
+        (self.repo / 'requirements.txt').write_text('httpx\n')
+        (self.repo / 'pyproject.toml').write_text('[project]\ndependencies=["requests"]\n')
+        db = cli.connect(':memory:')
+        with mock.patch.object(cli, 'MAX_FILES', 4):
+            result = cli.scan(db, self.repo)
+        self.assertEqual(result['dependency_count'], 2)
+        dropped = {s['path'] for s in result['skipped'] if s['reason'] == 'discovery_limit'}
+        self.assertEqual(len(dropped), 4); self.assertTrue(all(p.startswith('.github/workflows/') for p in dropped))
+
+    def test_absent_candidates_do_not_count_toward_the_cap(self):
+        (self.repo / 'requirements.txt').write_text('httpx\n')
+        db = cli.connect(':memory:')
+        with mock.patch.object(cli, 'MAX_FILES', 1):
+            result = cli.scan(db, self.repo)
+        self.assertEqual((result['dependency_count'], result['skipped']), (1, []))
+
+    def test_show_tolerates_missing_scan_coverage_table(self):
+        (self.repo / 'requirements.txt').write_text('httpx\n')
+        path = self.tmp / 'legacy.sqlite'
+        db = cli.connect(path); pid = cli.scan(db, self.repo)['project_id']
+        db.execute('DROP TABLE scan_coverage'); db.commit(); db.close()
+        ro = cli.connect_readonly(path); self.addCleanup(ro.close)
+        self.assertIsNone(cli.show(ro, pid)['scan_coverage'])
+
+    def test_project_id_pattern_is_single_sourced(self):
+        from org_context import discovery, evidence_pages
+        schema = next(t for t in discovery.DISCOVERY_TOOLS if t['name'] == 'shared_dependencies')
+        pat = schema['inputSchema']['properties']['project_ids']['items']['pattern']
+        self.assertEqual(pat, '^' + discovery.PROJECT_ID_PATTERN + '$')
+        self.assertEqual(evidence_pages.HASH.pattern, discovery.PROJECT_ID_PATTERN)
+
+    def test_shared_dependencies_reads_inside_one_snapshot(self):
+        from org_context import discovery
+        from org_context.inventory_context import Context
+        (self.repo / 'requirements.txt').write_text('httpx\n')
+        path = self.tmp / 'inv.sqlite'
+        db = cli.connect(path); cli.scan(db, self.repo); db.close()
+        ctx = Context(str(path)); self.addCleanup(ctx.close)
+        opened = {'depth': 0, 'outer': 0}
+        real = discovery.snapshot
+        @contextlib.contextmanager
+        def counting(d):
+            opened['depth'] += 1; opened['outer'] += opened['depth'] == 1
+            try:
+                with real(d): yield
+            finally: opened['depth'] -= 1
+        with mock.patch.object(discovery, 'snapshot', counting):
+            out = discovery.call(ctx, 'shared_dependencies', {})
+        self.assertEqual(opened['outer'], 1)
+        self.assertIn('empty_result', out)

@@ -198,12 +198,17 @@ def scan(db,supplied):
     pid=digest(str(root)); records=[]; deps=[]; caps=[]; skipped=[]; checked=[]; missing=[]; omitted=[]; structures=[]; workflow_refs={}; workflow_mentions={}
     found={root/n for n in ALLOWED}
     for pattern in PATTERNS: found.update(root.glob(pattern))
-    candidates=sorted(found,key=str)
-    if len(candidates)>MAX_FILES:
-        # Degrade like every other limit: keep the first MAX_FILES in stable order, record the rest.
-        for dropped in candidates[MAX_FILES:]:
-            skipped.append({'path':dropped.relative_to(root).as_posix(),'reason':'discovery_limit'})
-        candidates=candidates[:MAX_FILES]
+    # The cap counts only files that exist, and workflows are the first to be dropped: manifests and
+    # dependency files are what a rescan replaces the stored rows with, so they must not be cut.
+    present=sorted((c for c in found if c.is_symlink() or c.exists()),key=lambda c:(c.relative_to(root).as_posix().startswith('.github/workflows/'),str(c)))
+    candidates=[c for c in found if c not in set(present)]
+    if len(present)>MAX_FILES:
+        for dropped in present[MAX_FILES:]:
+            name=dropped.relative_to(root).as_posix()
+            if name==MANIFEST_FILENAME: raise ValueError('Cannot process '+name+': file discovery limit exceeded; narrow scan root')
+            skipped.append({'path':name,'reason':'discovery_limit'})
+        present=present[:MAX_FILES]
+    candidates=sorted(candidates+present,key=str)
     # One read/accounting mechanism for the main scan and manifest references: a file is read
     # once per scan and its bytes are charged once, whichever side reaches it first.
     budget={'used':0,'limit':SCAN_TOTAL_BYTES,'seen':{},'reads':{},'charged':set()}
@@ -300,7 +305,8 @@ def show(db,value,*,include_content=True,limit=None,offset=0):
     result['evidence']=[dict(r) for r in db.execute('SELECT '+columns+' FROM evidence WHERE project_id=? ORDER BY path,id'+page,(result['id'],*extra))]
     result['dependencies']=[dict(r) for r in db.execute('SELECT * FROM dependencies WHERE project_id=? ORDER BY ecosystem,name,scope,evidence_id,specification'+page,(result['id'],*extra))]
     result['content_included']=include_content
-    coverage=db.execute('SELECT payload FROM scan_coverage WHERE project_id=?',(result['id'],)).fetchone()
+    has_coverage=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scan_coverage'").fetchone()
+    coverage=db.execute('SELECT payload FROM scan_coverage WHERE project_id=?',(result['id'],)).fetchone() if has_coverage else None
     result['scan_coverage']=json.loads(coverage[0]) if coverage else None
     return result
 

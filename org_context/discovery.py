@@ -18,7 +18,7 @@ def dependency_where(technology,eco=None):
 PAGING={'offset':{'type':'integer','minimum':0,'maximum':100000},'limit':{'type':'integer','minimum':1,'maximum':50}}
 DISCOVERY_TOOLS=[
  {'name':'list_projects','description':'Discover scanned project IDs, names, local scan roots and snapshot versions. Entries are scan roots, not necessarily distinct repositories.','inputSchema':{'type':'object','properties':PAGING,'additionalProperties':False}},
- {'name':'shared_dependencies','description':'Compare package declarations across scanned projects, with evidence and specification differences. Differences do not establish installed-version conflicts. With a single scan root the result is always empty (single_scan_root: true); that is expected. An empty page carries empty_result: kind is no_sources_in_scope (nothing of this kind is mapped in the query scope), no_match_in_scope (such declarations exist but none matched) or end_of_pagination (matches exist; the offset is past the last), with scope and source counts. None of them means the thing is absent or unused.','inputSchema':{'type':'object','properties':{**PAGING,'ecosystem':{'type':'string','enum':['python','npm']},'project_ids':{'type':'array','minItems':2,'maxItems':10,'uniqueItems':True,'items':{'type':'string','pattern':'^[0-9a-f]{64}$'}}},'additionalProperties':False}}]
+ {'name':'shared_dependencies','description':'Compare package declarations across scanned projects, with evidence and specification differences. Differences do not establish installed-version conflicts. With a single scan root the result is always empty (single_scan_root: true); that is expected. An empty page carries empty_result: kind is no_sources_in_scope (nothing of this kind is mapped in the query scope), no_match_in_scope (such declarations exist but none matched) or end_of_pagination (matches exist; the offset is past the last), with scope and source counts. None of them means the thing is absent or unused.','inputSchema':{'type':'object','properties':{**PAGING,'ecosystem':{'type':'string','enum':['python','npm']},'project_ids':{'type':'array','minItems':2,'maxItems':10,'uniqueItems':True,'items':{'type':'string','pattern':'^'+PROJECT_ID_PATTERN+'$'}}},'additionalProperties':False}}]
 NAMES={'list_projects','shared_dependencies','find_projects_using'}
 SNAPSHOT_LIMITS={
     'freshness':'unknown',
@@ -142,13 +142,14 @@ def call(context,name,args):
         for group in groups[:limit]:
             rows=[dict(r) for r in context.db.execute('SELECT p.id AS project_id,p.name AS project_name,p.root AS scan_root,p.commit_sha,p.scanned_at,d.scope,d.specification,e.id AS evidence_id,e.path,e.sha256'+joins+'WHERE '+condition+' AND d.ecosystem=? AND d.name=? ORDER BY p.id,d.scope,e.id LIMIT 51',params+[group['ecosystem'],group['name']])]
             result.append({**group,'has_different_specifications':group['specification_count']>1,'declarations':rows[:50],'declarations_truncated':len(rows)>50})
+        # Root count and the empty-result explanation read the same snapshot as the groups.
+        roots=context.db.execute('SELECT COUNT(*) FROM projects').fetchone()[0]
+        empty=None if result else _explain_shared_empty(context,eco,ids,offset,joins,condition,params,roots)
     unknowns=['Coverage depends on imported scans; no runtime or repository deduplication is performed']
     out={**DISCOVERY_LIMITS,'groups':result,'offset':offset,'has_more':len(groups)>limit,'next_offset':offset+limit if len(groups)>limit else None,'semantics':'At least two distinct scanned project IDs; duplicate declarations do not increase project_count. Specification differences are not installed versions or incompatibility.','unknowns':unknowns}
-    roots=context.db.execute('SELECT COUNT(*) FROM projects').fetchone()[0]
     out['scanned_project_count']=roots
     if roots<2:
         out['single_scan_root']=True
         unknowns.append('Only one scan root is in this inventory, so shared dependencies cannot exist; an empty groups list is expected, not a finding')
-    if not result:
-        out['empty_result']=_explain_shared_empty(context,eco,ids,offset,joins,condition,params,roots)
+    if empty is not None: out['empty_result']=empty
     return out
