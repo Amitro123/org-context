@@ -35,7 +35,7 @@ def _parse_evidence_args(arguments):
     kind = arguments.get("evidence_kind")
     path = arguments.get("evidence_path")
     if type(offset) is not int or not 0 <= offset <= MAX_OFFSET:
-        raise ValueError("evidence_offset must be 0..100000")
+        raise ValueError(f"evidence_offset must be 0..{MAX_OFFSET}")
     if type(limit) is not int or not 1 <= limit <= 20:
         raise ValueError("evidence_limit must be 1..20")
     if kind is not None and (not isinstance(kind, str) or kind not in EVIDENCE_KINDS):

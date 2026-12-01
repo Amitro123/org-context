@@ -270,7 +270,7 @@ def paging(args, default_limit=20):
         or type(limit) is not int
         or not 1 <= limit <= 50
     ):
-        raise ValueError("offset must be 0..100000 and limit 1..50")
+        raise ValueError(f"offset must be 0..{MAX_OFFSET} and limit 1..50")
     return offset, limit
 
 

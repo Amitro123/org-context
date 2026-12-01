@@ -72,3 +72,33 @@ class BundledTemplateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LimitsAreSharedTests(unittest.TestCase):
+    def test_no_module_spells_a_shared_cap_as_a_literal(self):
+        src = Path(validation.__file__).parent
+        literals = ("1000000", "100000")
+        for name in (
+            "evidence_pages.py",
+            "capabilities.py",
+            "discovery.py",
+            "inventory_context.py",
+        ):
+            text = (src / name).read_text(encoding="utf-8")
+            for lit in literals:
+                self.assertNotIn(
+                    lit, text, f"{name} still hard-codes {lit}; use org_context.limits"
+                )
+
+    def test_error_messages_name_the_shared_caps(self):
+        from org_context import evidence_pages, limits
+
+        with self.assertRaisesRegex(ValueError, str(limits.MAX_EVIDENCE_OFFSET)):
+            evidence_pages.read_evidence(
+                None,
+                {
+                    "project_id": "0" * 64,
+                    "evidence_id": "0" * 64,
+                    "offset": limits.MAX_EVIDENCE_OFFSET + 1,
+                },
+            )

@@ -4,6 +4,7 @@ import hashlib
 import re
 from typing import Any
 from .discovery import PROJECT_ID_PATTERN
+from .limits import MAX_EVIDENCE_OFFSET
 
 HASH = re.compile(PROJECT_ID_PATTERN)  # project and evidence ids are both sha256 hex
 MAX_CONTENT_BYTES = 256000
@@ -19,7 +20,7 @@ READ_TOOL = {
                 "type": "string",
                 "pattern": "^" + PROJECT_ID_PATTERN + "$",
             },
-            "offset": {"type": "integer", "minimum": 0, "maximum": 1000000},
+            "offset": {"type": "integer", "minimum": 0, "maximum": MAX_EVIDENCE_OFFSET},
             "limit": {"type": "integer", "minimum": 1, "maximum": 4000},
             "expected_sha256": {
                 "type": "string",
@@ -54,11 +55,13 @@ def read_evidence(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Use full scanned project/evidence IDs, not paths")
     if (
         type(offset) is not int
-        or not 0 <= offset <= 1000000
+        or not 0 <= offset <= MAX_EVIDENCE_OFFSET
         or type(limit) is not int
         or not 1 <= limit <= MAX_PAGE
     ):
-        raise ValueError("offset must be 0..1000000; limit must be 1..4000 characters")
+        raise ValueError(
+            f"offset must be 0..{MAX_EVIDENCE_OFFSET}; limit must be 1..{MAX_PAGE} characters"
+        )
     expected = args.get("expected_sha256")
     if expected is not None and not valid_hash(expected):
         raise ValueError("Invalid expected_sha256")

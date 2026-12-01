@@ -391,7 +391,7 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         or type(limit) is not int
         or not 1 <= limit <= 20
     ):
-        raise ValueError("offset must be 0..100000 and limit 1..20")
+        raise ValueError(f"offset must be 0..{MAX_OFFSET} and limit 1..20")
 
     base_meta = {
         **SNAPSHOT_LIMITS,
