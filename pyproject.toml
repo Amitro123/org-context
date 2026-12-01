@@ -1,10 +1,23 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "org-context"
-version = "0.1.0"
+dynamic = ["version"]
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Amit Rosen" }]
+keywords = ["inventory", "mcp", "repository", "evidence"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: OS Independent",
+  "Development Status :: 3 - Alpha",
+]
 description = "Local evidence-backed repository inventory"
 requires-python = ">=3.11"
 dependencies = []
@@ -12,8 +25,18 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pyyaml"]
 
+[project.urls]
+Homepage = "https://github.com/Amitro123/org-context"
+Issues = "https://github.com/Amitro123/org-context/issues"
+
 [project.scripts]
 org-context = "org_context.cli:main"
 
+[tool.setuptools.package-data]
+org_context = ["data/*.json"]
+
 [tool.setuptools.packages.find]
 include = ["org_context*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "org_context.__version__"}

@@ -1,195 +1,252 @@
 """Optional bounded capability manifest parsing and read-only discovery."""
+
 from typing import Any
 import hashlib
 import json
 from pathlib import Path
 import re
 from . import coverage_hints, empty_results
+from .limits import MAX_OFFSET
 from .validation import CAP_ID, require_text, validate_relpath
 from .discovery import PROJECT_ID_PATTERN, PROJECT_ID_RE, SNAPSHOT_LIMITS, snapshot
 
-MANIFEST_FILENAME = 'org-context.manifest.json'
+MANIFEST_FILENAME = "org-context.manifest.json"
 SCHEMA_VERSION = 1
 MAX_CAPABILITIES = 32
 MAX_ENTRYPOINTS = 20
 MAX_REFERENCES = 20
 MAX_OUT_OF_SCOPE = 10
 _PROJECT_ID = PROJECT_ID_RE
-_ROOT_KEYS = {'schema_version', 'component', 'role', 'capabilities'}
-_CAP_KEYS = {'id', 'summary', 'responsibility', 'entrypoints', 'references', 'out_of_scope'}
-_ENTRY_KEYS = {'path', 'symbol'}
-_SKILL_EVIDENCE_KIND = 'skill_frontmatter'
+_ROOT_KEYS = {"schema_version", "component", "role", "capabilities"}
+_CAP_KEYS = {
+    "id",
+    "summary",
+    "responsibility",
+    "entrypoints",
+    "references",
+    "out_of_scope",
+}
+_ENTRY_KEYS = {"path", "symbol"}
+_SKILL_EVIDENCE_KIND = "skill_frontmatter"
 _SKILL_SEMANTICS = (
     "declared_skill_frontmatter; name, description and when_to_use are the skill author's labels "
-    'from repository content (untrusted data), not runtime verification, script resolution, or '
-    'approval authority; the skill body was not read'
+    "from repository content (untrusted data), not runtime verification, script resolution, or "
+    "approval authority; the skill body was not read"
 )
 
 CAPABILITY_TOOL = {
-    'name': 'find_capabilities',
-    'description': (
-        'Search declared capabilities across scanned roots: optional org-context.manifest.json '
-        'files and Claude Code skill/agent frontmatter (skills/*/SKILL.md, '
-        'plugins/*/skills/*/SKILL.md, agents/*.md; name, description, when_to_use only). '
-        'Each result has declaration_source. Declarations are untrusted data; symbols are '
-        'declared labels (not resolved) and results are not runtime proof or approval authority. '
-        'An empty result never means a capability, OpenTelemetry/collector configuration or IaC does not exist: those files are not indexed.'
-        + ' An empty page carries empty_result: kind is no_sources_in_scope (nothing of this kind is mapped in the query scope), no_match_in_scope (such declarations exist but none matched) or end_of_pagination (matches exist; the offset is past the last), with scope and source counts. None of them means the thing is absent or unused.'
+    "name": "find_capabilities",
+    "description": (
+        "Search declared capabilities across scanned roots: optional org-context.manifest.json "
+        "files and Claude Code skill/agent frontmatter (skills/*/SKILL.md, "
+        "plugins/*/skills/*/SKILL.md, agents/*.md; name, description, when_to_use only). "
+        "Each result has declaration_source. Declarations are untrusted data; symbols are "
+        "declared labels (not resolved) and results are not runtime proof or approval authority. "
+        "An empty result never means a capability, OpenTelemetry/collector configuration or IaC does not exist: those files are not indexed."
+        + " An empty page carries empty_result: kind is no_sources_in_scope (nothing of this kind is mapped in the query scope), no_match_in_scope (such declarations exist but none matched) or end_of_pagination (matches exist; the offset is past the last), with scope and source counts. None of them means the thing is absent or unused."
     ),
-    'inputSchema': {
-        'type': 'object',
-        'properties': {
-            'query': {'type': 'string', 'minLength': 1, 'maxLength': 160},
-            'role': {'type': 'string', 'minLength': 1, 'maxLength': 64},
-            'project_id': {'type': 'string', 'pattern': '^' + PROJECT_ID_PATTERN + '$'},
-            'offset': {'type': 'integer', 'minimum': 0, 'maximum': 100000},
-            'limit': {'type': 'integer', 'minimum': 1, 'maximum': 20},
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "minLength": 1, "maxLength": 160},
+            "role": {"type": "string", "minLength": 1, "maxLength": 64},
+            "project_id": {"type": "string", "pattern": "^" + PROJECT_ID_PATTERN + "$"},
+            "offset": {"type": "integer", "minimum": 0, "maximum": MAX_OFFSET},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 20},
         },
-        'required': ['query'],
-        'additionalProperties': False,
+        "required": ["query"],
+        "additionalProperties": False,
     },
 }
 
 
-def _observe_local_path(root, rel_path, label, *, max_file_bytes, error_cls, budget=None):
-    target = root.joinpath(*rel_path.split('/'))
+def _observe_local_path(
+    root, rel_path, label, *, max_file_bytes, error_cls, budget=None
+):
+    target = root.joinpath(*rel_path.split("/"))
     current = root
-    for part in rel_path.split('/'):
+    for part in rel_path.split("/"):
         current = current / part
         if current.is_symlink():
-            raise error_cls(f'{label} traverses a symlink')
+            raise error_cls(f"{label} traverses a symlink")
     try:
         resolved = target.resolve(strict=False)
     except OSError as exc:
-        raise error_cls(f'{label} cannot be resolved') from exc
+        raise error_cls(f"{label} cannot be resolved") from exc
     if not resolved.is_relative_to(root):
-        raise error_cls(f'{label} escapes the scan root')
+        raise error_cls(f"{label} escapes the scan root")
     if not target.exists():
-        return 'missing_file', None
+        return "missing_file", None
     if not target.is_file():
-        return 'not_a_file', None
+        return "not_a_file", None
     # A file is read once per scan (shared with the main scanner) and its bytes are charged once.
-    seen = budget['seen'] if budget is not None else {}
+    seen = budget["seen"] if budget is not None else {}
     if rel_path in seen:
         return seen[rel_path]
-    if budget is not None and rel_path in budget['reads']:
-        raw = budget['reads'][rel_path]
+    if budget is not None and rel_path in budget["reads"]:
+        raw = budget["reads"][rel_path]
     else:
-        with target.open('rb') as handle:
+        with target.open("rb") as handle:
             raw = handle.read(max_file_bytes + 1)
         if budget is not None:
-            budget['reads'][rel_path] = raw
-    if budget is not None and rel_path not in budget['charged']:
-        budget['charged'].add(rel_path)
-        budget['used'] += len(raw)
-        if budget['used'] > budget['limit']:
-            raise error_cls('manifest references exceed the scan size budget')
+            budget["reads"][rel_path] = raw
+    if budget is not None and rel_path not in budget["charged"]:
+        budget["charged"].add(rel_path)
+        budget["used"] += len(raw)
+        if budget["used"] > budget["limit"]:
+            raise error_cls("manifest references exceed the scan size budget")
     if len(raw) > max_file_bytes:
-        result = ('observed_local_file_over_size_limit', None)
+        result = ("observed_local_file_over_size_limit", None)
     else:
-        result = ('observed_local_file', hashlib.sha256(raw).hexdigest())
+        result = ("observed_local_file", hashlib.sha256(raw).hexdigest())
     seen[rel_path] = result
     return result
 
 
-def parse_capability_manifest(root, text, *, max_file_bytes=256000, error_cls=ValueError, budget=None):
+def parse_capability_manifest(
+    root, text, *, max_file_bytes=256000, error_cls=ValueError, budget=None
+):
     """Validate org-context.manifest.json and observe referenced local paths safely."""
     try:
         doc = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise error_cls('invalid JSON in capability manifest') from exc
+        raise error_cls("invalid JSON in capability manifest") from exc
     if not isinstance(doc, dict):
-        raise error_cls('capability manifest must be a JSON object')
+        raise error_cls("capability manifest must be a JSON object")
     unknown_root = set(doc) - _ROOT_KEYS
     if unknown_root:
-        raise error_cls('capability manifest contains unsupported top-level fields')
-    version = doc.get('schema_version')
+        raise error_cls("capability manifest contains unsupported top-level fields")
+    version = doc.get("schema_version")
     if type(version) is not int or version != SCHEMA_VERSION:
-        raise error_cls('unsupported capability manifest schema_version')
-    component = require_text(doc.get('component'), 'component', 128, error_cls)
-    role = require_text(doc.get('role'), 'role', 64, error_cls)
-    raw_caps = doc.get('capabilities')
+        raise error_cls("unsupported capability manifest schema_version")
+    component = require_text(doc.get("component"), "component", 128, error_cls)
+    role = require_text(doc.get("role"), "role", 64, error_cls)
+    raw_caps = doc.get("capabilities")
     if not isinstance(raw_caps, list) or not 1 <= len(raw_caps) <= MAX_CAPABILITIES:
-        raise error_cls(f'capabilities must be a list of 1..{MAX_CAPABILITIES} items')
+        raise error_cls(f"capabilities must be a list of 1..{MAX_CAPABILITIES} items")
 
     seen_ids = set()
     rows = []
     for item in raw_caps:
         if not isinstance(item, dict):
-            raise error_cls('capability entry must be an object')
+            raise error_cls("capability entry must be an object")
         if set(item) - _CAP_KEYS:
-            raise error_cls('capability entry contains unsupported fields')
-        cap_id = require_text(item.get('id'), 'capability.id', 64, error_cls)
+            raise error_cls("capability entry contains unsupported fields")
+        cap_id = require_text(item.get("id"), "capability.id", 64, error_cls)
         if not CAP_ID.fullmatch(cap_id):
-            raise error_cls('capability.id must match lowercase slug syntax')
+            raise error_cls("capability.id must match lowercase slug syntax")
         if cap_id in seen_ids:
-            raise error_cls('duplicate capability.id in manifest')
+            raise error_cls("duplicate capability.id in manifest")
         seen_ids.add(cap_id)
-        summary = require_text(item.get('summary'), 'capability.summary', 240, error_cls)
-        responsibility = require_text(item.get('responsibility'), 'capability.responsibility', 400, error_cls)
+        summary = require_text(
+            item.get("summary"), "capability.summary", 240, error_cls
+        )
+        responsibility = require_text(
+            item.get("responsibility"), "capability.responsibility", 400, error_cls
+        )
 
-        raw_eps = item.get('entrypoints')
+        raw_eps = item.get("entrypoints")
         if not isinstance(raw_eps, list) or not 1 <= len(raw_eps) <= MAX_ENTRYPOINTS:
-            raise error_cls(f'capability.entrypoints must be a list of 1..{MAX_ENTRYPOINTS} items')
+            raise error_cls(
+                f"capability.entrypoints must be a list of 1..{MAX_ENTRYPOINTS} items"
+            )
         entrypoints = []
         for ep in raw_eps:
-            if not isinstance(ep, dict) or set(ep) - _ENTRY_KEYS or 'path' not in ep:
-                raise error_cls('entrypoint must be an object with path and optional symbol')
-            rel_path = validate_relpath(ep['path'], 'entrypoint.path', error_cls)
+            if not isinstance(ep, dict) or set(ep) - _ENTRY_KEYS or "path" not in ep:
+                raise error_cls(
+                    "entrypoint must be an object with path and optional symbol"
+                )
+            rel_path = validate_relpath(ep["path"], "entrypoint.path", error_cls)
             path_status, file_sha = _observe_local_path(
-                root, rel_path, 'entrypoint.path', max_file_bytes=max_file_bytes, error_cls=error_cls, budget=budget
+                root,
+                rel_path,
+                "entrypoint.path",
+                max_file_bytes=max_file_bytes,
+                error_cls=error_cls,
+                budget=budget,
             )
             symbol = None
             symbol_status = None
-            if 'symbol' in ep and ep['symbol'] is not None:
-                symbol = require_text(ep['symbol'], 'entrypoint.symbol', 128, error_cls)
-                symbol_status = 'declared_only_not_resolved'
-            entrypoints.append({
-                'path': rel_path,
-                'path_status': path_status,
-                'file_sha256': file_sha,
-                'symbol': symbol,
-                'symbol_status': symbol_status,
-            })
+            if "symbol" in ep and ep["symbol"] is not None:
+                symbol = require_text(ep["symbol"], "entrypoint.symbol", 128, error_cls)
+                symbol_status = "declared_only_not_resolved"
+            entrypoints.append(
+                {
+                    "path": rel_path,
+                    "path_status": path_status,
+                    "file_sha256": file_sha,
+                    "symbol": symbol,
+                    "symbol_status": symbol_status,
+                }
+            )
 
-        raw_refs = item.get('references', [])
+        raw_refs = item.get("references", [])
         if not isinstance(raw_refs, list) or len(raw_refs) > MAX_REFERENCES:
-            raise error_cls(f'capability.references must be a list of 0..{MAX_REFERENCES} items')
+            raise error_cls(
+                f"capability.references must be a list of 0..{MAX_REFERENCES} items"
+            )
         references = []
         for ref_raw in raw_refs:
-            rel_path = validate_relpath(ref_raw, 'reference path', error_cls)
+            rel_path = validate_relpath(ref_raw, "reference path", error_cls)
             path_status, file_sha = _observe_local_path(
-                root, rel_path, 'reference path', max_file_bytes=max_file_bytes, error_cls=error_cls, budget=budget
+                root,
+                rel_path,
+                "reference path",
+                max_file_bytes=max_file_bytes,
+                error_cls=error_cls,
+                budget=budget,
             )
-            references.append({
-                'path': rel_path,
-                'path_status': path_status,
-                'file_sha256': file_sha,
-            })
+            references.append(
+                {
+                    "path": rel_path,
+                    "path_status": path_status,
+                    "file_sha256": file_sha,
+                }
+            )
 
-        raw_oos = item.get('out_of_scope', [])
+        raw_oos = item.get("out_of_scope", [])
         if not isinstance(raw_oos, list) or len(raw_oos) > MAX_OUT_OF_SCOPE:
-            raise error_cls(f'capability.out_of_scope must be a list of 0..{MAX_OUT_OF_SCOPE} items')
-        out_of_scope = [require_text(entry, 'out_of_scope item', 200, error_cls) for entry in raw_oos]
+            raise error_cls(
+                f"capability.out_of_scope must be a list of 0..{MAX_OUT_OF_SCOPE} items"
+            )
+        out_of_scope = [
+            require_text(entry, "out_of_scope item", 200, error_cls)
+            for entry in raw_oos
+        ]
 
         payload = {
-            'entrypoints': entrypoints,
-            'references': references,
-            'out_of_scope': out_of_scope,
+            "entrypoints": entrypoints,
+            "references": references,
+            "out_of_scope": out_of_scope,
         }
-        rows.append((component, role, cap_id, summary, responsibility, json.dumps(payload, ensure_ascii=True)))
+        rows.append(
+            (
+                component,
+                role,
+                cap_id,
+                summary,
+                responsibility,
+                json.dumps(payload, ensure_ascii=True),
+            )
+        )
     return rows
 
 
 def _tokenize(text):
-    return [tok for tok in re.split(r'[^a-z0-9]+', text.lower()) if tok]
+    return [tok for tok in re.split(r"[^a-z0-9]+", text.lower()) if tok]
 
 
-_DESCRIPTION_FIELDS = ('capability_id', 'component', 'role', 'summary', 'responsibility')
+_DESCRIPTION_FIELDS = (
+    "capability_id",
+    "component",
+    "role",
+    "summary",
+    "responsibility",
+)
 _MATCH_SEMANTICS = (
-    'Query tokens are matched as substrings of declared text, entry-point paths and symbols. '
-    'matched_fields shows where each token was found: a match only in an entry-point path or symbol '
-    'means the path or label contains the word, not that the capability is about it.'
+    "Query tokens are matched as substrings of declared text, entry-point paths and symbols. "
+    "matched_fields shows where each token was found: a match only in an entry-point path or symbol "
+    "means the path or label contains the word, not that the capability is about it."
 )
 
 
@@ -197,21 +254,21 @@ def _match_report(query_tokens, row, payload):
     """Single match decision: None when any token is absent, else which fields each token hit."""
     fields = {name: row[name] for name in _DESCRIPTION_FIELDS}
     paths, symbols, refs = [], [], []
-    for ep in payload.get('entrypoints', ()):
-        paths.append(ep.get('path', ''))
-        if ep.get('symbol'):
-            symbols.append(ep['symbol'])
-    for ref in payload.get('references', ()):
-        refs.append(ref.get('path', ''))
-    fields['entrypoint_path'] = ' '.join(paths)
-    fields['entrypoint_symbol'] = ' '.join(symbols)
-    fields['reference_path'] = ' '.join(refs)
+    for ep in payload.get("entrypoints", ()):
+        paths.append(ep.get("path", ""))
+        if ep.get("symbol"):
+            symbols.append(ep["symbol"])
+    for ref in payload.get("references", ()):
+        refs.append(ref.get("path", ""))
+    fields["entrypoint_path"] = " ".join(paths)
+    fields["entrypoint_symbol"] = " ".join(symbols)
+    fields["reference_path"] = " ".join(refs)
     by_token, text_hits = {}, 0
     for tok in query_tokens:
         found = []
         for name, value in fields.items():
             low = str(value).lower()
-            if tok in low or tok in re.sub(r'[^a-z0-9]+', ' ', low):
+            if tok in low or tok in re.sub(r"[^a-z0-9]+", " ", low):
                 found.append(name)
         if not found:
             return None
@@ -219,189 +276,252 @@ def _match_report(query_tokens, row, payload):
         text_hits += any(name in _DESCRIPTION_FIELDS for name in found)
     ordered = [name for name in fields if any(name in v for v in by_token.values())]
     if text_hits == len(query_tokens):
-        basis = 'declared_text'
+        basis = "declared_text"
     elif text_hits == 0:
-        basis = 'paths_and_symbols_only'
+        basis = "paths_and_symbols_only"
     else:
-        basis = 'mixed'
-    return {'matched_fields': ordered, 'matched_by_token': by_token, 'match_basis': basis}
+        basis = "mixed"
+    return {
+        "matched_fields": ordered,
+        "matched_by_token": by_token,
+        "match_basis": basis,
+    }
 
 
 def _explain_empty(context, scope, role, pid, total, offset):
     """Classify an empty find_capabilities page from counts over the same read snapshot."""
-    where = ' WHERE c.project_id=?' if pid else ''
+    where = " WHERE c.project_id=?" if pid else ""
     params = [pid] if pid else []
     with snapshot(context.db):
         projects = context.db.execute(
-            'SELECT COUNT(*) FROM projects' + (' WHERE id=?' if pid else ''), params).fetchone()[0]
+            "SELECT COUNT(*) FROM projects" + (" WHERE id=?" if pid else ""), params
+        ).fetchone()[0]
         by_kind = {
-            row[0]: row[1] for row in context.db.execute(
-                'SELECT e.kind, COUNT(*) FROM capabilities c JOIN evidence e ON e.id=c.evidence_id'
-                + where + ' GROUP BY e.kind', params)
+            row[0]: row[1]
+            for row in context.db.execute(
+                "SELECT e.kind, COUNT(*) FROM capabilities c JOIN evidence e ON e.id=c.evidence_id"
+                + where
+                + " GROUP BY e.kind",
+                params,
+            )
         }
-        roles = [r[0] for r in context.db.execute(
-            'SELECT DISTINCT c.role FROM capabilities c' + where + ' ORDER BY c.role LIMIT 10', params)]
-        role_declared = role is None or context.db.execute(
-            'SELECT 1 FROM capabilities c' + (where + ' AND' if where else ' WHERE') + ' LOWER(c.role)=? LIMIT 1',
-            params + [role.strip().lower()]).fetchone() is not None
+        roles = [
+            r[0]
+            for r in context.db.execute(
+                "SELECT DISTINCT c.role FROM capabilities c"
+                + where
+                + " ORDER BY c.role LIMIT 10",
+                params,
+            )
+        ]
+        role_declared = (
+            role is None
+            or context.db.execute(
+                "SELECT 1 FROM capabilities c"
+                + (where + " AND" if where else " WHERE")
+                + " LOWER(c.role)=? LIMIT 1",
+                params + [role.strip().lower()],
+            ).fetchone()
+            is not None
+        )
     declared = sum(by_kind.values())
     sources = {
-        'projects_in_scope': projects,
-        'declared_capabilities': declared,
-        'by_declaration_source': {
-            'capability_manifest': by_kind.get('capability_manifest', 0),
-            'skill_frontmatter': by_kind.get(_SKILL_EVIDENCE_KIND, 0),
+        "projects_in_scope": projects,
+        "declared_capabilities": declared,
+        "by_declaration_source": {
+            "capability_manifest": by_kind.get("capability_manifest", 0),
+            "skill_frontmatter": by_kind.get(_SKILL_EVIDENCE_KIND, 0),
         },
-        'roles_declared': roles,
+        "roles_declared": roles,
     }
     if projects == 0:
-        detail = 'project_id_not_in_inventory' if pid else 'no_scanned_projects'
-        return empty_results.explain(empty_results.NO_SOURCES, 'find_capabilities', scope, sources, detail=detail)
+        detail = "project_id_not_in_inventory" if pid else "no_scanned_projects"
+        return empty_results.explain(
+            empty_results.NO_SOURCES, "find_capabilities", scope, sources, detail=detail
+        )
     if declared == 0:
         return empty_results.explain(
-            empty_results.NO_SOURCES, 'find_capabilities', scope, sources,
-            detail='no_capability_manifest_or_skill_frontmatter_indexed_in_scope')
+            empty_results.NO_SOURCES,
+            "find_capabilities",
+            scope,
+            sources,
+            detail="no_capability_manifest_or_skill_frontmatter_indexed_in_scope",
+        )
     if total == 0:
-        detail = 'no_declared_capability_matches_the_query'
+        detail = "no_declared_capability_matches_the_query"
         if not role_declared:
-            detail = 'role_filter_matches_no_declared_capability_in_scope'
-        return empty_results.explain(empty_results.NO_MATCH, 'find_capabilities', scope, sources, detail=detail)
+            detail = "role_filter_matches_no_declared_capability_in_scope"
+        return empty_results.explain(
+            empty_results.NO_MATCH, "find_capabilities", scope, sources, detail=detail
+        )
     return empty_results.explain(
-        empty_results.END_OF_PAGES, 'find_capabilities', scope, sources, total_matches=total)
+        empty_results.END_OF_PAGES,
+        "find_capabilities",
+        scope,
+        sources,
+        total_matches=total,
+    )
 
 
 def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
     """Search declared capabilities within one consistent SQLite read snapshot."""
     if not isinstance(args, dict):
-        raise ValueError('arguments must be an object')
-    allowed = {'query', 'role', 'project_id', 'offset', 'limit'}
-    if 'query' not in args or set(args) - allowed:
-        raise ValueError('query is required; only role, project_id, offset, limit are optional')
-    query = args['query']
+        raise ValueError("arguments must be an object")
+    allowed = {"query", "role", "project_id", "offset", "limit"}
+    if "query" not in args or set(args) - allowed:
+        raise ValueError(
+            "query is required; only role, project_id, offset, limit are optional"
+        )
+    query = args["query"]
     if not isinstance(query, str) or not 1 <= len(query.strip()) <= 160:
-        raise ValueError('query must be 1..160 non-empty characters')
-    role = args.get('role')
-    if role is not None and (not isinstance(role, str) or not 1 <= len(role.strip()) <= 64):
-        raise ValueError('role must be 1..64 non-empty characters')
-    pid = args.get('project_id')
+        raise ValueError("query must be 1..160 non-empty characters")
+    role = args.get("role")
+    if role is not None and (
+        not isinstance(role, str) or not 1 <= len(role.strip()) <= 64
+    ):
+        raise ValueError("role must be 1..64 non-empty characters")
+    pid = args.get("project_id")
     if pid is not None and (not isinstance(pid, str) or not _PROJECT_ID.fullmatch(pid)):
-        raise ValueError('project_id must be a full 64-character scanned project ID')
-    offset = args.get('offset', 0)
-    limit = args.get('limit', 20)
-    if type(offset) is not int or not 0 <= offset <= 100000 or type(limit) is not int or not 1 <= limit <= 20:
-        raise ValueError('offset must be 0..100000 and limit 1..20')
+        raise ValueError("project_id must be a full 64-character scanned project ID")
+    offset = args.get("offset", 0)
+    limit = args.get("limit", 20)
+    if (
+        type(offset) is not int
+        or not 0 <= offset <= MAX_OFFSET
+        or type(limit) is not int
+        or not 1 <= limit <= 20
+    ):
+        raise ValueError(f"offset must be 0..{MAX_OFFSET} and limit 1..20")
 
     base_meta = {
         **SNAPSHOT_LIMITS,
-        'offset': offset,
-        'limit': limit,
-        'order': 'project_id, capability_id',
-        'match_semantics': _MATCH_SEMANTICS,
-        'semantics': (
-            'declared_capability_manifest and declared_skill_frontmatter; symbols are declared '
-            'labels (not resolved), skill bodies are not read, and declarations are not runtime '
-            'facts or approval authority'
+        "offset": offset,
+        "limit": limit,
+        "order": "project_id, capability_id",
+        "match_semantics": _MATCH_SEMANTICS,
+        "semantics": (
+            "declared_capability_manifest and declared_skill_frontmatter; symbols are declared "
+            "labels (not resolved), skill bodies are not read, and declarations are not runtime "
+            "facts or approval authority"
         ),
     }
-    scope = {'query': query, 'role': role, 'project_id': pid, 'offset': offset}
-    if not {'projects', 'evidence'} <= context.tables:
+    scope = {"query": query, "role": role, "project_id": pid, "offset": offset}
+    if not {"projects", "evidence"} <= context.tables:
         return {
             **base_meta,
-            'results': [],
-            'has_more': False,
-            'next_offset': None,
-            'unknowns': ['No scanned inventory is available'],
-            'empty_result': empty_results.explain(
-                empty_results.NO_SOURCES, 'find_capabilities', scope,
-                {'projects': 0, 'declared_capabilities': 0}, detail='no_scanned_inventory'),
+            "results": [],
+            "has_more": False,
+            "next_offset": None,
+            "unknowns": ["No scanned inventory is available"],
+            "empty_result": empty_results.explain(
+                empty_results.NO_SOURCES,
+                "find_capabilities",
+                scope,
+                {"projects": 0, "declared_capabilities": 0},
+                detail="no_scanned_inventory",
+            ),
         }
-    if 'capabilities' not in context.tables:
+    if "capabilities" not in context.tables:
         return {
             **base_meta,
-            'results': [],
-            'has_more': False,
-            'next_offset': None,
-            'unknowns': ['Legacy inventory has no capabilities table; rescan required'],
-            'empty_result': empty_results.explain(
-                empty_results.NO_SOURCES, 'find_capabilities', scope,
-                {'projects': 0, 'declared_capabilities': 0}, detail='legacy_inventory_without_capabilities_table_rescan_required'),
+            "results": [],
+            "has_more": False,
+            "next_offset": None,
+            "unknowns": ["Legacy inventory has no capabilities table; rescan required"],
+            "empty_result": empty_results.explain(
+                empty_results.NO_SOURCES,
+                "find_capabilities",
+                scope,
+                {"projects": 0, "declared_capabilities": 0},
+                detail="legacy_inventory_without_capabilities_table_rescan_required",
+            ),
         }
 
     tokens = _tokenize(query)
     if not tokens:
-        raise ValueError('query must contain at least one alphanumeric token')
+        raise ValueError("query must contain at least one alphanumeric token")
 
     where = []
     params = []
     if role is not None:
-        where.append('LOWER(c.role)=?')
+        where.append("LOWER(c.role)=?")
         params.append(role.strip().lower())
     if pid is not None:
-        where.append('c.project_id=?')
+        where.append("c.project_id=?")
         params.append(pid)
-    condition = (' WHERE ' + ' AND '.join(where)) if where else ''
+    condition = (" WHERE " + " AND ".join(where)) if where else ""
 
     sql = (
-        'SELECT c.project_id, p.name AS project_name, p.root AS scan_root, '
-        'p.commit_sha, p.scanned_at, c.component, c.role, c.capability_id, '
-        'c.summary, c.responsibility, c.payload, c.evidence_id, '
-        'e.path AS manifest_path, e.sha256 AS manifest_sha256, e.kind AS manifest_kind '
-        'FROM capabilities c '
-        'JOIN projects p ON p.id=c.project_id '
-        'JOIN evidence e ON e.id=c.evidence_id'
+        "SELECT c.project_id, p.name AS project_name, p.root AS scan_root, "
+        "p.commit_sha, p.scanned_at, c.component, c.role, c.capability_id, "
+        "c.summary, c.responsibility, c.payload, c.evidence_id, "
+        "e.path AS manifest_path, e.sha256 AS manifest_sha256, e.kind AS manifest_kind "
+        "FROM capabilities c "
+        "JOIN projects p ON p.id=c.project_id "
+        "JOIN evidence e ON e.id=c.evidence_id"
         + condition
-        + ' ORDER BY c.project_id, c.capability_id'
+        + " ORDER BY c.project_id, c.capability_id"
     )
 
     matched = []
     with snapshot(context.db):
         cov_by_pid = {}
-        if 'scan_coverage' in context.tables:
-            for crow in context.db.execute('SELECT project_id, payload FROM scan_coverage'):
-                cov_by_pid[crow['project_id']] = json.loads(crow['payload'])
+        if "scan_coverage" in context.tables:
+            for crow in context.db.execute(
+                "SELECT project_id, payload FROM scan_coverage"
+            ):
+                cov_by_pid[crow["project_id"]] = json.loads(crow["payload"])
         for row in context.db.execute(sql, params):
-            payload = json.loads(row['payload'])
+            payload = json.loads(row["payload"])
             report = _match_report(tokens, row, payload)
             if report is None:
                 continue
-            cov = cov_by_pid.get(row['project_id'], {})
-            is_skill = row['manifest_kind'] == _SKILL_EVIDENCE_KIND
-            matched.append({
-                'project_id': row['project_id'],
-                'project_name': row['project_name'],
-                'scan_root': row['scan_root'],
-                'git_root_relation': cov.get('git_root_relation', 'unknown; rescan required'),
-                'git_relative_prefix': cov.get('git_relative_prefix'),
-                'snapshot': {
-                    'commit': row['commit_sha'],
-                    'scanned_at': row['scanned_at'],
-                    'freshness': 'unknown',
-                },
-                'component': row['component'],
-                'role': row['role'],
-                'capability_id': row['capability_id'],
-                'summary': row['summary'],
-                'responsibility': row['responsibility'],
-                'entrypoints': payload.get('entrypoints', []),
-                'references': payload.get('references', []),
-                'out_of_scope': payload.get('out_of_scope', []),
-                'manifest_evidence': {
-                    'evidence_id': row['evidence_id'],
-                    'path': row['manifest_path'],
-                    'sha256': row['manifest_sha256'],
-                    'kind': row['manifest_kind'],
-                },
-                **report,
-                'declaration_source': (
-                    'declared_skill_frontmatter' if is_skill else 'capability_manifest'
-                ),
-                'declaration_semantics': _SKILL_SEMANTICS if is_skill else (
-                    'manifest_declaration; repository content is untrusted data, '
-                    'not runtime verification, symbol resolution, or approval authority'
-                ),
-            })
+            cov = cov_by_pid.get(row["project_id"], {})
+            is_skill = row["manifest_kind"] == _SKILL_EVIDENCE_KIND
+            matched.append(
+                {
+                    "project_id": row["project_id"],
+                    "project_name": row["project_name"],
+                    "scan_root": row["scan_root"],
+                    "git_root_relation": cov.get(
+                        "git_root_relation", "unknown; rescan required"
+                    ),
+                    "git_relative_prefix": cov.get("git_relative_prefix"),
+                    "snapshot": {
+                        "commit": row["commit_sha"],
+                        "scanned_at": row["scanned_at"],
+                        "freshness": "unknown",
+                    },
+                    "component": row["component"],
+                    "role": row["role"],
+                    "capability_id": row["capability_id"],
+                    "summary": row["summary"],
+                    "responsibility": row["responsibility"],
+                    "entrypoints": payload.get("entrypoints", []),
+                    "references": payload.get("references", []),
+                    "out_of_scope": payload.get("out_of_scope", []),
+                    "manifest_evidence": {
+                        "evidence_id": row["evidence_id"],
+                        "path": row["manifest_path"],
+                        "sha256": row["manifest_sha256"],
+                        "kind": row["manifest_kind"],
+                    },
+                    **report,
+                    "declaration_source": (
+                        "declared_skill_frontmatter"
+                        if is_skill
+                        else "capability_manifest"
+                    ),
+                    "declaration_semantics": _SKILL_SEMANTICS
+                    if is_skill
+                    else (
+                        "manifest_declaration; repository content is untrusted data, "
+                        "not runtime verification, symbol resolution, or approval authority"
+                    ),
+                }
+            )
 
-        page = matched[offset:offset + limit]
+        page = matched[offset : offset + limit]
         has_more = len(matched) > offset + limit
         empty = None
         if not page:
@@ -409,16 +529,20 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             empty = _explain_empty(context, scope, role, pid, len(matched), offset)
     return {
         **base_meta,
-        'results': page,
-        'has_more': has_more,
-        'next_offset': offset + limit if has_more else None,
-        'unknowns': [
-            'No match does not prove a capability does not exist outside scanned roots with '
-            'org-context.manifest.json or skill/agent frontmatter',
-            'An empty result is a coverage limit, not evidence that a capability, OpenTelemetry or '
-            'collector configuration, or infrastructure does not exist: configuration and IaC files '
-            '(collector YAML, Bicep, Dockerfiles) are not indexed',
+        "results": page,
+        "has_more": has_more,
+        "next_offset": offset + limit if has_more else None,
+        "unknowns": [
+            "No match does not prove a capability does not exist outside scanned roots with "
+            "org-context.manifest.json or skill/agent frontmatter",
+            "An empty result is a coverage limit, not evidence that a capability, OpenTelemetry or "
+            "collector configuration, or infrastructure does not exist: configuration and IaC files "
+            "(collector YAML, Bicep, Dockerfiles) are not indexed",
         ],
-        **({'not_indexed_path_patterns_suggested': coverage_hints.suggestions()} if not matched else {}),
-        **({'empty_result': empty} if empty else {}),
+        **(
+            {"not_indexed_path_patterns_suggested": coverage_hints.suggestions()}
+            if not matched
+            else {}
+        ),
+        **({"empty_result": empty} if empty else {}),
     }

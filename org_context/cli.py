@@ -1,9 +1,11 @@
 """Bounded local repository inventory; source content is untrusted data."""
+
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -17,26 +19,70 @@ from .coverage_hints import path_mentions
 from .discovery import dependency_where
 from .ci_installs import NPM_NAME, SPEC, ci_install_declarations, normalize
 
-ALLOWED=('README','README.md','README.rst','README.txt','pyproject.toml','requirements.txt','package.json','CLAUDE.md','CODEOWNERS','.github/CODEOWNERS','docs/CODEOWNERS','.claude-plugin/plugin.json','.claude-plugin/marketplace.json',MANIFEST_FILENAME)
-PIPELINE_PATTERNS=('azure-pipelines.yml','azure-pipelines.yaml','azure-pipelines-*.yml','azure-pipelines-*.yaml')
-PATTERNS=('requirements-*.txt','.github/workflows/*.yml','.github/workflows/*.yaml','plugins/*/.claude-plugin/plugin.json','plugins/*/plugin.json',*PIPELINE_PATTERNS)
-UNSUPPORTED=('lockfiles','nested package discovery','workspace member discovery','full YAML semantics','CODEOWNERS matching semantics','OpenAPI/IaC analysis','requirements include expansion','environment-marker evaluation','dependency-group include expansion','CI script execution and indirect installs')
-MAX_BYTES=256000
-MAX_FILES=128
-SCAN_TOTAL_BYTES=2_000_000
-MAX_MANIFEST_TEXT=1024
-MAX_PLUGIN_NAMES=200
+ALLOWED = (
+    "README",
+    "README.md",
+    "README.rst",
+    "README.txt",
+    "pyproject.toml",
+    "requirements.txt",
+    "package.json",
+    "CLAUDE.md",
+    "CODEOWNERS",
+    ".github/CODEOWNERS",
+    "docs/CODEOWNERS",
+    ".claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json",
+    MANIFEST_FILENAME,
+)
+PIPELINE_PATTERNS = (
+    "azure-pipelines.yml",
+    "azure-pipelines.yaml",
+    "azure-pipelines-*.yml",
+    "azure-pipelines-*.yaml",
+)
+PATTERNS = (
+    "requirements-*.txt",
+    ".github/workflows/*.yml",
+    ".github/workflows/*.yaml",
+    "plugins/*/.claude-plugin/plugin.json",
+    "plugins/*/plugin.json",
+    *PIPELINE_PATTERNS,
+)
+UNSUPPORTED = (
+    "lockfiles",
+    "nested package discovery",
+    "workspace member discovery",
+    "full YAML semantics",
+    "CODEOWNERS matching semantics",
+    "OpenAPI/IaC analysis",
+    "requirements include expansion",
+    "environment-marker evaluation",
+    "dependency-group include expansion",
+    "CI script execution and indirect installs",
+)
+MAX_BYTES = 256000
+MAX_FILES = 128
+SCAN_TOTAL_BYTES = 2_000_000
+MAX_MANIFEST_TEXT = 1024
+MAX_PLUGIN_NAMES = 200
+
 
 class SourceFormatError(ValueError):
     """Safe, content-free error raised for malformed source declarations."""
 
+
 def digest(text):
-    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
 
 def connect(path):
-    db=sqlite3.connect(path); db.row_factory=sqlite3.Row
-    db.execute('PRAGMA foreign_keys=ON')
-    existing={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    db = sqlite3.connect(path)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
+    existing = {
+        r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+    }
     db.executescript("""
     CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,name TEXT,root TEXT UNIQUE,commit_sha TEXT,scanned_at TEXT);
     CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),path TEXT,sha256 TEXT,kind TEXT,method TEXT,content TEXT);
@@ -44,315 +90,782 @@ def connect(path):
     CREATE TABLE IF NOT EXISTS scan_coverage(project_id TEXT PRIMARY KEY REFERENCES projects(id),payload TEXT NOT NULL);
     """)
     if not existing:
-        db.execute("CREATE TABLE IF NOT EXISTS capabilities(project_id TEXT REFERENCES projects(id),component TEXT NOT NULL,role TEXT NOT NULL,capability_id TEXT NOT NULL,summary TEXT NOT NULL,responsibility TEXT NOT NULL,payload TEXT NOT NULL,evidence_id TEXT REFERENCES evidence(id),PRIMARY KEY(project_id,capability_id))")
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS capabilities(project_id TEXT REFERENCES projects(id),component TEXT NOT NULL,role TEXT NOT NULL,capability_id TEXT NOT NULL,summary TEXT NOT NULL,responsibility TEXT NOT NULL,payload TEXT NOT NULL,evidence_id TEXT REFERENCES evidence(id),PRIMARY KEY(project_id,capability_id))"
+        )
     return db
+
 
 def connect_readonly(path):
     """Open an existing inventory without creating or writing anything."""
     try:
-        resolved=Path(path).expanduser().resolve(strict=True)
+        resolved = Path(path).expanduser().resolve(strict=True)
     except OSError:
-        raise ValueError('Inventory database not found: '+str(path)+' (run scan first or check --db)') from None
-    if not resolved.is_file(): raise ValueError('Inventory database is not a file: '+str(path))
-    db=sqlite3.connect(resolved.as_uri()+'?mode=ro',uri=True); db.row_factory=sqlite3.Row
-    db.execute('PRAGMA query_only=ON')
+        raise ValueError(
+            "Inventory database not found: "
+            + str(path)
+            + " (run scan first or check --db)"
+        ) from None
+    if not resolved.is_file():
+        raise ValueError("Inventory database is not a file: " + str(path))
+    db = sqlite3.connect(resolved.as_uri() + "?mode=ro", uri=True)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA query_only=ON")
     return db
+
 
 def _migrate_dependency_specs(db):
     """Upgrade only the known legacy constraint, inside the scan transaction."""
-    version=db.execute('PRAGMA user_version').fetchone()[0]
-    if version>1: raise ValueError('Unsupported inventory schema version')
-    old_key=('project_id','ecosystem','name','scope','evidence_id')
-    new_key=old_key+('specification',)
-    indexes=db.execute('PRAGMA index_list(dependencies)').fetchall()
-    keys={tuple(r[0] for r in db.execute('SELECT name FROM pragma_index_info(?) ORDER BY seqno',(idx[1],)))
-          for idx in indexes if idx[2]}
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version > 1:
+        raise ValueError("Unsupported inventory schema version")
+    old_key = ("project_id", "ecosystem", "name", "scope", "evidence_id")
+    new_key = old_key + ("specification",)
+    indexes = db.execute("PRAGMA index_list(dependencies)").fetchall()
+    keys = {
+        tuple(
+            r[0]
+            for r in db.execute(
+                "SELECT name FROM pragma_index_info(?) ORDER BY seqno", (idx[1],)
+            )
+        )
+        for idx in indexes
+        if idx[2]
+    }
     if new_key not in keys or old_key in keys:
-        columns=tuple(r[1] for r in db.execute('PRAGMA table_info(dependencies)'))
-        if keys!={old_key} or len(indexes)!=1 or columns!=('project_id','ecosystem','name','specification','scope','evidence_id'):
-            raise ValueError('Unsupported dependency schema; scan into a new database')
+        columns = tuple(r[1] for r in db.execute("PRAGMA table_info(dependencies)"))
+        if (
+            keys != {old_key}
+            or len(indexes) != 1
+            or columns
+            != (
+                "project_id",
+                "ecosystem",
+                "name",
+                "specification",
+                "scope",
+                "evidence_id",
+            )
+        ):
+            raise ValueError("Unsupported dependency schema; scan into a new database")
         db.execute("""CREATE TABLE dependencies_spec_upgrade(
           project_id TEXT REFERENCES projects(id),ecosystem TEXT,name TEXT,specification TEXT,
           scope TEXT,evidence_id TEXT REFERENCES evidence(id),
           UNIQUE(project_id,ecosystem,name,scope,evidence_id,specification))""")
-        db.execute('INSERT INTO dependencies_spec_upgrade SELECT project_id,ecosystem,name,specification,scope,evidence_id FROM dependencies')
-        db.execute('DROP TABLE dependencies')
-        db.execute('ALTER TABLE dependencies_spec_upgrade RENAME TO dependencies')
-    db.execute('PRAGMA user_version=1')
+        db.execute(
+            "INSERT INTO dependencies_spec_upgrade SELECT project_id,ecosystem,name,specification,scope,evidence_id FROM dependencies"
+        )
+        db.execute("DROP TABLE dependencies")
+        db.execute("ALTER TABLE dependencies_spec_upgrade RENAME TO dependencies")
+    db.execute("PRAGMA user_version=1")
 
-def workflow_actions(text,notes):
+
+def workflow_actions(text, notes):
     """Lexically list `uses:` values; unparsed values are counted, never stored."""
-    actions=[]
-    for match in re.finditer(r'^\s*-?\s*uses:[ \t]*(.*)$',text,re.M):
-        value=re.sub(r'\s+#.*$','',match[1]).strip()
-        quoted=re.fullmatch(r'(["\'])(.*)\1',value)
-        if quoted: value=quoted[2].strip()
-        if re.fullmatch(r'[A-Za-z0-9_./@-]+',value): actions.append(value)
-        elif '${{' in value: notes['dynamic_action_reference']+=1
-        else: notes['unsupported_expression']+=1
+    actions = []
+    for match in re.finditer(r"^\s*-?\s*uses:[ \t]*(.*)$", text, re.M):
+        value = re.sub(r"\s+#.*$", "", match[1]).strip()
+        quoted = re.fullmatch(r'(["\'])(.*)\1', value)
+        if quoted:
+            value = quoted[2].strip()
+        if re.fullmatch(r"[A-Za-z0-9_./@-]+", value):
+            actions.append(value)
+        elif "${{" in value:
+            notes["dynamic_action_reference"] += 1
+        else:
+            notes["unsupported_expression"] += 1
     return actions
+
+
+def _git_env():
+    """Environment for the two fixed git calls: no inherited GIT_DIR/GIT_WORK_TREE/GIT_CONFIG_* and no system config."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    return env
+
 
 def commit(root):
     try:
-        r=subprocess.run(['git','-C',str(root),'rev-parse','--verify','HEAD'],check=True,capture_output=True,text=True,timeout=5)
-        value=r.stdout.strip()
-        return value if re.fullmatch(r'[0-9a-f]{40,64}',value) else None
-    except (OSError,subprocess.SubprocessError):
+        r = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--verify", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            env=_git_env(),
+        )
+        value = r.stdout.strip()
+        return value if re.fullmatch(r"[0-9a-f]{40,64}", value) else None
+    except (OSError, subprocess.SubprocessError):
         return None
+
 
 def git_root_info(root):
     try:
-        r=subprocess.run(['git','-C',str(root),'rev-parse','--show-prefix'],check=True,capture_output=True,text=True,timeout=5)
-        raw=r.stdout
-        if raw.endswith('\r\n'): raw=raw[:-2]
-        elif raw.endswith('\n'): raw=raw[:-1]
-        if raw=='': return {'git_root_relation':'repository_root','git_relative_prefix':''}
-        prefix=raw[:-1] if raw.endswith('/') else raw
-        if prefix and len(prefix)<=256 and '..' not in prefix.split('/') and all(ord(c)>=32 for c in prefix):
-            return {'git_root_relation':'subdirectory','git_relative_prefix':prefix}
-        return {'git_root_relation':'subdirectory','git_relative_prefix':None}
-    except (OSError,subprocess.SubprocessError):
-        return {'git_root_relation':'not_git_or_unknown','git_relative_prefix':None}
+        r = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--show-prefix"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            env=_git_env(),
+        )
+        raw = r.stdout
+        if raw.endswith("\r\n"):
+            raw = raw[:-2]
+        elif raw.endswith("\n"):
+            raw = raw[:-1]
+        if raw == "":
+            return {"git_root_relation": "repository_root", "git_relative_prefix": ""}
+        prefix = raw[:-1] if raw.endswith("/") else raw
+        if (
+            prefix
+            and len(prefix) <= 256
+            and ".." not in prefix.split("/")
+            and all(ord(c) >= 32 for c in prefix)
+        ):
+            return {"git_root_relation": "subdirectory", "git_relative_prefix": prefix}
+        return {"git_root_relation": "subdirectory", "git_relative_prefix": None}
+    except (OSError, subprocess.SubprocessError):
+        return {"git_root_relation": "not_git_or_unknown", "git_relative_prefix": None}
 
-def spec_item(raw,scope,notes):
-    if not isinstance(raw,str): raise SourceFormatError('dependency entry is not text')
-    value=raw.strip()
-    if not value or value.startswith('#'): return None
-    if value.startswith('-'): notes['directive']+=1; return None
-    if any(x in value for x in ('://','@','/','\\')): notes['direct_reference']+=1; return None
-    if ';' in value: notes['environment_marker']+=1; return None
-    m=SPEC.fullmatch(value)
-    if not m: notes['unsupported_expression']+=1; return None
-    return ('python',normalize(m[1]),(m[2] or '').strip(),scope)
+
+def spec_item(raw, scope, notes):
+    if not isinstance(raw, str):
+        raise SourceFormatError("dependency entry is not text")
+    value = raw.strip()
+    if not value or value.startswith("#"):
+        return None
+    if value.startswith("-"):
+        notes["directive"] += 1
+        return None
+    if any(x in value for x in ("://", "@", "/", "\\")):
+        notes["direct_reference"] += 1
+        return None
+    if ";" in value:
+        notes["environment_marker"] += 1
+        return None
+    m = SPEC.fullmatch(value)
+    if not m:
+        notes["unsupported_expression"] += 1
+        return None
+    return ("python", normalize(m[1]), (m[2] or "").strip(), scope)
+
 
 def is_requirements(name):
-    return name=='requirements.txt' or (name.startswith('requirements-') and name.endswith('.txt') and '/' not in name)
+    return name == "requirements.txt" or (
+        name.startswith("requirements-") and name.endswith(".txt") and "/" not in name
+    )
 
-def require_table(value,label):
-    if not isinstance(value,dict): raise SourceFormatError(label+' must be a table/object')
+
+def require_table(value, label):
+    if not isinstance(value, dict):
+        raise SourceFormatError(label + " must be a table/object")
     return value
 
-def require_list(value,label):
-    if not isinstance(value,list): raise SourceFormatError(label+' must be a list')
+
+def require_list(value, label):
+    if not isinstance(value, list):
+        raise SourceFormatError(label + " must be a list")
     return value
 
-def parse_with_notes(name: str,text: str) -> tuple[list[tuple[str,str,str,str]],Counter[str],list[dict[str,str]]]:
-    notes: Counter[str]=Counter(); structures: list[dict[str,str]]=[]; result: list[tuple[str,str,str,str]]=[]
+
+def parse_with_notes(
+    name: str, text: str
+) -> tuple[list[tuple[str, str, str, str]], Counter[str], list[dict[str, str]]]:
+    notes: Counter[str] = Counter()
+    structures: list[dict[str, str]] = []
+    result: list[tuple[str, str, str, str]] = []
     if is_requirements(name):
-        scope='runtime' if name=='requirements.txt' else 'requirements:'+name[len('requirements-'):-4]
+        scope = (
+            "runtime"
+            if name == "requirements.txt"
+            else "requirements:" + name[len("requirements-") : -4]
+        )
         for line in text.splitlines():
-            item=spec_item(re.sub(r'\s+#.*$','',line),scope,notes)
-            if item: result.append(item)
-    elif name=='pyproject.toml':
-        doc=tomllib.loads(text)
-        project=require_table(doc.get('project',{}),'project')
-        for raw in require_list(project.get('dependencies',[]),'project.dependencies'):
-            item=spec_item(raw,'runtime',notes)
-            if item: result.append(item)
-        for group,items in require_table(project.get('optional-dependencies',{}),'optional-dependencies').items():
-            for raw in require_list(items,'optional dependency group'):
-                item=spec_item(raw,'optional:'+group,notes)
-                if item: result.append(item)
-        for group,items in sorted(require_table(doc.get('dependency-groups',{}),'dependency-groups').items()):
-            scope='group:'+normalize(group)
-            for raw in require_list(items,'dependency group'):
-                if isinstance(raw,dict):
-                    if set(raw)=={'include-group'}:
-                        structures.append({'structure':'dependency-group include','group':normalize(group),'reason':'include-group entries are not expanded'})
-                    else: notes['unsupported_expression']+=1
+            item = spec_item(re.sub(r"\s+#.*$", "", line), scope, notes)
+            if item:
+                result.append(item)
+    elif name == "pyproject.toml":
+        doc = tomllib.loads(text)
+        project = require_table(doc.get("project", {}), "project")
+        for raw in require_list(
+            project.get("dependencies", []), "project.dependencies"
+        ):
+            item = spec_item(raw, "runtime", notes)
+            if item:
+                result.append(item)
+        for group, items in require_table(
+            project.get("optional-dependencies", {}), "optional-dependencies"
+        ).items():
+            for raw in require_list(items, "optional dependency group"):
+                item = spec_item(raw, "optional:" + group, notes)
+                if item:
+                    result.append(item)
+        for group, items in sorted(
+            require_table(doc.get("dependency-groups", {}), "dependency-groups").items()
+        ):
+            scope = "group:" + normalize(group)
+            for raw in require_list(items, "dependency group"):
+                if isinstance(raw, dict):
+                    if set(raw) == {"include-group"}:
+                        structures.append(
+                            {
+                                "structure": "dependency-group include",
+                                "group": normalize(group),
+                                "reason": "include-group entries are not expanded",
+                            }
+                        )
+                    else:
+                        notes["unsupported_expression"] += 1
                     continue
-                item=spec_item(raw,scope,notes)
-                if item: result.append(item)
-        tool=doc.get('tool',{})
-        if isinstance(tool,dict):
-            if isinstance(tool.get('poetry'),dict): structures.append({'structure':'tool.poetry','reason':'Poetry-specific dependency tables are not extracted'})
-            uv=tool.get('uv')
-            if isinstance(uv,dict) and 'workspace' in uv: structures.append({'structure':'uv workspace','reason':'workspace members are not discovered'})
-    elif name=='package.json':
-        doc=json.loads(text)
-        if not isinstance(doc,dict): raise SourceFormatError('package.json must be an object')
-        for scope in ('dependencies','devDependencies','peerDependencies','optionalDependencies'):
-            for package,spec in require_table(doc.get(scope,{}),scope).items():
-                if isinstance(spec,str) and NPM_NAME.fullmatch(package) and re.fullmatch(r'[A-Za-z0-9.*^~<>=|+ -]{0,160}',spec): result.append(('npm',package.lower(),spec,scope))
-                elif isinstance(spec,str) and ('://' in spec or spec.startswith(('file:','link:','git','github:','workspace:'))): notes['direct_reference']+=1
-                else: notes['unsupported_expression']+=1
-        if 'workspaces' in doc: structures.append({'structure':'npm workspaces','reason':'workspace members are not discovered'})
-    elif name.startswith('.github/workflows/') and name.endswith(('.yml','.yaml')):
-        result.extend(ci_install_declarations(text,'github','ci-install:'+name,notes))
-    elif '/' not in name and name.startswith('azure-pipelines') and name.endswith(('.yml','.yaml')):
-        result.extend(ci_install_declarations(text,'azure','ci-install:'+name,notes))
-    return result,notes,structures
+                item = spec_item(raw, scope, notes)
+                if item:
+                    result.append(item)
+        tool = doc.get("tool", {})
+        if isinstance(tool, dict):
+            if isinstance(tool.get("poetry"), dict):
+                structures.append(
+                    {
+                        "structure": "tool.poetry",
+                        "reason": "Poetry-specific dependency tables are not extracted",
+                    }
+                )
+            uv = tool.get("uv")
+            if isinstance(uv, dict) and "workspace" in uv:
+                structures.append(
+                    {
+                        "structure": "uv workspace",
+                        "reason": "workspace members are not discovered",
+                    }
+                )
+    elif name == "package.json":
+        doc = json.loads(text)
+        if not isinstance(doc, dict):
+            raise SourceFormatError("package.json must be an object")
+        for scope in (
+            "dependencies",
+            "devDependencies",
+            "peerDependencies",
+            "optionalDependencies",
+        ):
+            for package, spec in require_table(doc.get(scope, {}), scope).items():
+                if (
+                    isinstance(spec, str)
+                    and NPM_NAME.fullmatch(package)
+                    and re.fullmatch(r"[A-Za-z0-9.*^~<>=|+ -]{0,160}", spec)
+                ):
+                    result.append(("npm", package.lower(), spec, scope))
+                elif isinstance(spec, str) and (
+                    "://" in spec
+                    or spec.startswith(
+                        ("file:", "link:", "git", "github:", "workspace:")
+                    )
+                ):
+                    notes["direct_reference"] += 1
+                else:
+                    notes["unsupported_expression"] += 1
+        if "workspaces" in doc:
+            structures.append(
+                {
+                    "structure": "npm workspaces",
+                    "reason": "workspace members are not discovered",
+                }
+            )
+    elif name.startswith(".github/workflows/") and name.endswith((".yml", ".yaml")):
+        result.extend(
+            ci_install_declarations(text, "github", "ci-install:" + name, notes)
+        )
+    elif (
+        "/" not in name
+        and name.startswith("azure-pipelines")
+        and name.endswith((".yml", ".yaml"))
+    ):
+        result.extend(
+            ci_install_declarations(text, "azure", "ci-install:" + name, notes)
+        )
+    return result, notes, structures
 
-def parse(name,text):
-    return parse_with_notes(name,text)[0]
 
-def safe(root,path):
-    relative=path.relative_to(root); current=root
+def parse(name, text):
+    return parse_with_notes(name, text)[0]
+
+
+def safe(root, path):
+    relative = path.relative_to(root)
+    current = root
     for part in relative.parts:
-        current=current/part
-        if current.is_symlink(): return False
+        current = current / part
+        if current.is_symlink():
+            return False
     return path.resolve().is_relative_to(root)
 
-def scan(db: sqlite3.Connection,supplied: str | Path) -> dict[str,Any]:
-    path=Path(supplied).expanduser()
-    if path.is_symlink(): raise ValueError('Root symlinks are not accepted')
-    root=path.resolve(strict=True)
-    if not root.is_dir(): raise ValueError('Root must be a directory')
-    pid=digest(str(root)); records: list[Any]=[]; deps: list[Any]=[]; caps: list[Any]=[]; skipped: list[dict[str,Any]]=[]; checked: list[str]=[]; missing: list[str]=[]; omitted: list[dict[str,Any]]=[]; structures: list[dict[str,Any]]=[]; workflow_refs: dict[str,Any]={}; workflow_mentions: dict[str,Any]={}
-    found={root/n for n in ALLOWED}
-    for pattern in PATTERNS: found.update(root.glob(pattern))
+
+def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
+    path = Path(supplied).expanduser()
+    if path.is_symlink():
+        raise ValueError("Root symlinks are not accepted")
+    root = path.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Root must be a directory")
+    pid = digest(str(root))
+    records: list[Any] = []
+    deps: list[Any] = []
+    caps: list[Any] = []
+    skipped: list[dict[str, Any]] = []
+    checked: list[str] = []
+    missing: list[str] = []
+    omitted: list[dict[str, Any]] = []
+    structures: list[dict[str, Any]] = []
+    workflow_refs: dict[str, Any] = {}
+    workflow_mentions: dict[str, Any] = {}
+    found = {root / n for n in ALLOWED}
+    for pattern in PATTERNS:
+        found.update(root.glob(pattern))
     # The cap counts only files that exist, and workflows are the first to be dropped: manifests and
     # dependency files are what a rescan replaces the stored rows with, so they must not be cut.
-    present=sorted((c for c in found if c.is_symlink() or c.exists()),key=lambda c:(c.relative_to(root).as_posix().startswith('.github/workflows/'),str(c)))
-    candidates=[c for c in found if c not in set(present)]
-    if len(present)>MAX_FILES:
+    present = sorted(
+        (c for c in found if c.is_symlink() or c.exists()),
+        key=lambda c: (
+            c.relative_to(root).as_posix().startswith(".github/workflows/"),
+            str(c),
+        ),
+    )
+    candidates = [c for c in found if c not in set(present)]
+    if len(present) > MAX_FILES:
         for dropped in present[MAX_FILES:]:
-            name=dropped.relative_to(root).as_posix()
-            if name==MANIFEST_FILENAME: raise ValueError('Cannot process '+name+': file discovery limit exceeded; narrow scan root')
-            skipped.append({'path':name,'reason':'discovery_limit'})
-        present=present[:MAX_FILES]
-    candidates=sorted(candidates+present,key=str)
+            name = dropped.relative_to(root).as_posix()
+            if name == MANIFEST_FILENAME:
+                raise ValueError(
+                    "Cannot process "
+                    + name
+                    + ": file discovery limit exceeded; narrow scan root"
+                )
+            skipped.append({"path": name, "reason": "discovery_limit"})
+        present = present[:MAX_FILES]
+    candidates = sorted(candidates + present, key=str)
     # One read/accounting mechanism for the main scan and manifest references: a file is read
     # once per scan and its bytes are charged once, whichever side reaches it first.
-    budget: dict[str,Any]={'used':0,'limit':SCAN_TOTAL_BYTES,'seen':{},'reads':{},'charged':set()}
+    budget: dict[str, Any] = {
+        "used": 0,
+        "limit": SCAN_TOTAL_BYTES,
+        "seen": {},
+        "reads": {},
+        "charged": set(),
+    }
     for source in candidates:
-        name=source.relative_to(root).as_posix()
-        if not safe(root,source):
-            skipped.append({'path':name,'reason':'symlink'}); continue
-        if not source.is_file(): missing.append(name); continue
+        name = source.relative_to(root).as_posix()
+        if not safe(root, source):
+            skipped.append({"path": name, "reason": "symlink"})
+            continue
+        if not source.is_file():
+            missing.append(name)
+            continue
         try:
-            raw=budget['reads'].get(name)
+            raw = budget["reads"].get(name)
             if raw is None:
-                with source.open('rb') as f: raw=f.read(MAX_BYTES+1)
-                budget['reads'][name]=raw
-            if len(raw)>MAX_BYTES:
+                with source.open("rb") as f:
+                    raw = f.read(MAX_BYTES + 1)
+                budget["reads"][name] = raw
+            if len(raw) > MAX_BYTES:
                 # An oversized manifest must not silently replace the stored capabilities with nothing.
-                if name==MANIFEST_FILENAME: raise SourceFormatError('manifest exceeds the size limit')
-                skipped.append({'path':name,'reason':'size_limit'}); continue
-            if name not in budget['charged']:
-                if budget['used']+len(raw)>SCAN_TOTAL_BYTES:
-                    if name==MANIFEST_FILENAME: raise SourceFormatError('manifest exceeds the remaining scan size budget')
-                    skipped.append({'path':name,'reason':'scan_budget_exceeded'}); continue
-                budget['charged'].add(name); budget['used']+=len(raw)
-            text=raw.decode('utf-8'); extracted,notes,parsed_structures=parse_with_notes(name,text)
-            sha=hashlib.sha256(raw).hexdigest(); eid=digest(pid+':'+name+':'+sha)
-            content=None; kind='manifest'; method='structured_parser'
-            if name.endswith('/plugin.json') or name.endswith('/marketplace.json'):
-                doc=json.loads(text)
-                if not isinstance(doc,dict): raise SourceFormatError('plugin manifest must be an object')
-                summary={k:doc[k][:MAX_MANIFEST_TEXT] for k in ('name','version','description') if isinstance(doc.get(k),str)}
-                if 'plugins' in doc:
-                    if not isinstance(doc['plugins'],list): raise SourceFormatError('plugins must be a list')
-                    summary['plugin_names']=[x['name'][:MAX_MANIFEST_TEXT] for x in doc['plugins'] if isinstance(x,dict) and isinstance(x.get('name'),str)][:MAX_PLUGIN_NAMES]
-                content=json.dumps(summary,ensure_ascii=False); kind='plugin_manifest'
-            elif name.startswith('.github/workflows/'):
-                workflow_mentions[name]=path_mentions(text)
-                actions=workflow_actions(text,notes)
-                content=json.dumps({'declared_action_references':actions,'semantics':'lexical_only; no YAML validation or run-state check'},ensure_ascii=False)
-                kind='workflow'; method='bounded_lexical_extraction'
-            elif '/' not in name and name.startswith('azure-pipelines') and name.endswith(('.yml','.yaml')):
-                kind='workflow'; method='bounded_lexical_extraction'
-                workflow_refs[name]=pipeline_metadata(text)
-                workflow_mentions[name]=path_mentions(text)
-            elif name==MANIFEST_FILENAME:
-                caps.extend((pid,*c,eid) for c in parse_capability_manifest(root,text,max_file_bytes=MAX_BYTES,error_cls=SourceFormatError,budget=budget))
-                content=None; kind='capability_manifest'; method='structured_parser'
-            elif name.endswith('CODEOWNERS') or name=='CLAUDE.md' or name.startswith('README'):
-                content=text; kind='unverified_document'; method='reference_text'
+                if name == MANIFEST_FILENAME:
+                    raise SourceFormatError("manifest exceeds the size limit")
+                skipped.append({"path": name, "reason": "size_limit"})
+                continue
+            if name not in budget["charged"]:
+                if budget["used"] + len(raw) > SCAN_TOTAL_BYTES:
+                    if name == MANIFEST_FILENAME:
+                        raise SourceFormatError(
+                            "manifest exceeds the remaining scan size budget"
+                        )
+                    skipped.append({"path": name, "reason": "scan_budget_exceeded"})
+                    continue
+                budget["charged"].add(name)
+                budget["used"] += len(raw)
+            text = raw.decode("utf-8")
+            extracted, notes, parsed_structures = parse_with_notes(name, text)
+            sha = hashlib.sha256(raw).hexdigest()
+            eid = digest(pid + ":" + name + ":" + sha)
+            content = None
+            kind = "manifest"
+            method = "structured_parser"
+            if name.endswith("/plugin.json") or name.endswith("/marketplace.json"):
+                doc = json.loads(text)
+                if not isinstance(doc, dict):
+                    raise SourceFormatError("plugin manifest must be an object")
+                summary = {
+                    k: doc[k][:MAX_MANIFEST_TEXT]
+                    for k in ("name", "version", "description")
+                    if isinstance(doc.get(k), str)
+                }
+                if "plugins" in doc:
+                    if not isinstance(doc["plugins"], list):
+                        raise SourceFormatError("plugins must be a list")
+                    summary["plugin_names"] = [
+                        x["name"][:MAX_MANIFEST_TEXT]
+                        for x in doc["plugins"]
+                        if isinstance(x, dict) and isinstance(x.get("name"), str)
+                    ][:MAX_PLUGIN_NAMES]
+                content = json.dumps(summary, ensure_ascii=False)
+                kind = "plugin_manifest"
+            elif name.startswith(".github/workflows/"):
+                workflow_mentions[name] = path_mentions(text)
+                actions = workflow_actions(text, notes)
+                content = json.dumps(
+                    {
+                        "declared_action_references": actions,
+                        "semantics": "lexical_only; no YAML validation or run-state check",
+                    },
+                    ensure_ascii=False,
+                )
+                kind = "workflow"
+                method = "bounded_lexical_extraction"
+            elif (
+                "/" not in name
+                and name.startswith("azure-pipelines")
+                and name.endswith((".yml", ".yaml"))
+            ):
+                kind = "workflow"
+                method = "bounded_lexical_extraction"
+                workflow_refs[name] = pipeline_metadata(text)
+                workflow_mentions[name] = path_mentions(text)
+            elif name == MANIFEST_FILENAME:
+                caps.extend(
+                    (pid, *c, eid)
+                    for c in parse_capability_manifest(
+                        root,
+                        text,
+                        max_file_bytes=MAX_BYTES,
+                        error_cls=SourceFormatError,
+                        budget=budget,
+                    )
+                )
+                content = None
+                kind = "capability_manifest"
+                method = "structured_parser"
+            elif (
+                name.endswith("CODEOWNERS")
+                or name == "CLAUDE.md"
+                or name.startswith("README")
+            ):
+                content = text
+                kind = "unverified_document"
+                method = "reference_text"
         except SourceFormatError as exc:
-            raise ValueError('Cannot process '+name+': '+str(exc)) from None
-        except (OSError,ValueError,TypeError,AttributeError,KeyError,RecursionError) as exc:
-            raise ValueError('Cannot process '+name+': '+type(exc).__name__) from None
-        records.append((eid,pid,name,sha,kind,method,content)); checked.append(name)
-        deps.extend((pid,*d,eid) for d in extracted)
-        omitted.extend({'path':name,'reason':reason,'count':count} for reason,count in sorted(notes.items()))
-        structures.extend({'path':name,**item} for item in parsed_structures)
-    skill_decls,skill_coverage=skill_frontmatter.collect_skill_declarations(root,{c[3] for c in caps},safe)
+            raise ValueError("Cannot process " + name + ": " + str(exc)) from None
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            AttributeError,
+            KeyError,
+            RecursionError,
+        ) as exc:
+            raise ValueError(
+                "Cannot process " + name + ": " + type(exc).__name__
+            ) from None
+        records.append((eid, pid, name, sha, kind, method, content))
+        checked.append(name)
+        deps.extend((pid, *d, eid) for d in extracted)
+        omitted.extend(
+            {"path": name, "reason": reason, "count": count}
+            for reason, count in sorted(notes.items())
+        )
+        structures.extend({"path": name, **item} for item in parsed_structures)
+    skill_decls, skill_coverage = skill_frontmatter.collect_skill_declarations(
+        root, {c[3] for c in caps}, safe
+    )
     for decl in skill_decls:
-        sha=decl['frontmatter_sha256']; eid=digest(pid+':'+decl['path']+':'+sha)
-        records.append((eid,pid,decl['path'],sha,skill_frontmatter.EVIDENCE_KIND,skill_frontmatter.EVIDENCE_METHOD,None))
-        checked.append(decl['path'])
-        payload={'source':skill_frontmatter.DECLARATION_SOURCE,
-                 'entrypoints':[{'path':decl['path'],'path_status':'observed_local_file_frontmatter_only','file_sha256':None,'symbol':None,'symbol_status':None}],
-                 'references':[],'out_of_scope':[]}
-        caps.append((pid,decl['component'],decl['role'],decl['capability_id'],decl['summary'],decl['responsibility'],json.dumps(payload,ensure_ascii=True),eid))
-    declaration_count=len(deps)
-    evidence_paths={row[0]:row[2] for row in records}
-    for declaration,count in Counter(deps).items():
-        if count>1:
-            omitted.append({'path':evidence_paths[declaration[-1]],'reason':'duplicate_declaration','count':count-1})
-    deps=list(dict.fromkeys(deps))
-    coverage={'dependency_schema_version':1,**git_root_info(root),'checked':checked,'skipped':skipped,'absent_candidates':missing,'patterns_checked':list(PATTERNS),'omitted_declarations':omitted,'partial_structures':structures,'unsupported':list(UNSUPPORTED),'not_checked':['runtime state','actual permissions','remote freshness'],'workflow_references_by_path':workflow_refs,'workflow_path_mentions_by_path':{k:{'path_mentions':v[0],'over_limit':v[1]} for k,v in workflow_mentions.items()},'skill_frontmatter':skill_coverage}
+        sha = decl["frontmatter_sha256"]
+        eid = digest(pid + ":" + decl["path"] + ":" + sha)
+        records.append(
+            (
+                eid,
+                pid,
+                decl["path"],
+                sha,
+                skill_frontmatter.EVIDENCE_KIND,
+                skill_frontmatter.EVIDENCE_METHOD,
+                None,
+            )
+        )
+        checked.append(decl["path"])
+        payload = {
+            "source": skill_frontmatter.DECLARATION_SOURCE,
+            "entrypoints": [
+                {
+                    "path": decl["path"],
+                    "path_status": "observed_local_file_frontmatter_only",
+                    "file_sha256": None,
+                    "symbol": None,
+                    "symbol_status": None,
+                }
+            ],
+            "references": [],
+            "out_of_scope": [],
+        }
+        caps.append(
+            (
+                pid,
+                decl["component"],
+                decl["role"],
+                decl["capability_id"],
+                decl["summary"],
+                decl["responsibility"],
+                json.dumps(payload, ensure_ascii=True),
+                eid,
+            )
+        )
+    declaration_count = len(deps)
+    evidence_paths = {row[0]: row[2] for row in records}
+    for declaration, count in Counter(deps).items():
+        if count > 1:
+            omitted.append(
+                {
+                    "path": evidence_paths[declaration[-1]],
+                    "reason": "duplicate_declaration",
+                    "count": count - 1,
+                }
+            )
+    deps = list(dict.fromkeys(deps))
+    coverage = {
+        "dependency_schema_version": 1,
+        **git_root_info(root),
+        "checked": checked,
+        "skipped": skipped,
+        "absent_candidates": missing,
+        "patterns_checked": list(PATTERNS),
+        "omitted_declarations": omitted,
+        "partial_structures": structures,
+        "unsupported": list(UNSUPPORTED),
+        "not_checked": ["runtime state", "actual permissions", "remote freshness"],
+        "workflow_references_by_path": workflow_refs,
+        "workflow_path_mentions_by_path": {
+            k: {"path_mentions": v[0], "over_limit": v[1]}
+            for k, v in workflow_mentions.items()
+        },
+        "skill_frontmatter": skill_coverage,
+    }
     with db:
-        if not db.in_transaction: db.execute('BEGIN')
+        if not db.in_transaction:
+            db.execute("BEGIN")
         _migrate_dependency_specs(db)
-        db.execute('CREATE TABLE IF NOT EXISTS capabilities(project_id TEXT REFERENCES projects(id),component TEXT NOT NULL,role TEXT NOT NULL,capability_id TEXT NOT NULL,summary TEXT NOT NULL,responsibility TEXT NOT NULL,payload TEXT NOT NULL,evidence_id TEXT REFERENCES evidence(id),PRIMARY KEY(project_id,capability_id))')
-        db.execute('DELETE FROM capabilities WHERE project_id=?',(pid,))
-        db.execute('DELETE FROM dependencies WHERE project_id=?',(pid,))
-        db.execute('DELETE FROM evidence WHERE project_id=?',(pid,))
-        db.execute('INSERT INTO projects VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,commit_sha=excluded.commit_sha,scanned_at=excluded.scanned_at',(pid,root.name,str(root),commit(root),datetime.now(timezone.utc).isoformat()))
-        db.executemany('INSERT INTO evidence VALUES(?,?,?,?,?,?,?)',records)
-        db.executemany('INSERT INTO dependencies VALUES(?,?,?,?,?,?)',deps)
-        db.executemany('INSERT INTO capabilities VALUES(?,?,?,?,?,?,?,?)',caps)
-        db.execute('INSERT OR REPLACE INTO scan_coverage VALUES(?,?)',(pid,json.dumps(coverage)))
-    return {'project_id':pid,'name':root.name,'evidence_count':len(records),'dependency_count':len(deps),'declaration_count':declaration_count,'capability_count':len(caps),'skipped':skipped,'coverage':coverage}
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS capabilities(project_id TEXT REFERENCES projects(id),component TEXT NOT NULL,role TEXT NOT NULL,capability_id TEXT NOT NULL,summary TEXT NOT NULL,responsibility TEXT NOT NULL,payload TEXT NOT NULL,evidence_id TEXT REFERENCES evidence(id),PRIMARY KEY(project_id,capability_id))"
+        )
+        db.execute("DELETE FROM capabilities WHERE project_id=?", (pid,))
+        db.execute("DELETE FROM dependencies WHERE project_id=?", (pid,))
+        db.execute("DELETE FROM evidence WHERE project_id=?", (pid,))
+        db.execute(
+            "INSERT INTO projects VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,commit_sha=excluded.commit_sha,scanned_at=excluded.scanned_at",
+            (
+                pid,
+                root.name,
+                str(root),
+                commit(root),
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        db.executemany("INSERT INTO evidence VALUES(?,?,?,?,?,?,?)", records)
+        db.executemany("INSERT INTO dependencies VALUES(?,?,?,?,?,?)", deps)
+        db.executemany("INSERT INTO capabilities VALUES(?,?,?,?,?,?,?,?)", caps)
+        db.execute(
+            "INSERT OR REPLACE INTO scan_coverage VALUES(?,?)",
+            (pid, json.dumps(coverage)),
+        )
+    return {
+        "project_id": pid,
+        "name": root.name,
+        "evidence_count": len(records),
+        "dependency_count": len(deps),
+        "declaration_count": declaration_count,
+        "capability_count": len(caps),
+        "skipped": skipped,
+        "coverage": coverage,
+    }
 
-def show(db: sqlite3.Connection,value: str,*,include_content: bool=True,limit: int | None=None,offset: int=0) -> dict[str,Any]:
+
+def show(
+    db: sqlite3.Connection,
+    value: str,
+    *,
+    include_content: bool = True,
+    limit: int | None = None,
+    offset: int = 0,
+) -> dict[str, Any]:
     """Project detail. The CLI passes include_content=False and a page size; library callers keep the full view."""
-    rows=db.execute('SELECT * FROM projects WHERE id=? OR name=?',(value,value)).fetchall()
-    if len(rows)!=1: raise ValueError('Missing or ambiguous project; use full ID from list')
-    result=dict(rows[0])
-    page=' LIMIT ? OFFSET ?' if limit is not None else ''
-    extra=(limit,offset) if limit is not None else ()
-    columns='*' if include_content else 'id,project_id,path,sha256,kind,method'
-    result['evidence']=[dict(r) for r in db.execute('SELECT '+columns+' FROM evidence WHERE project_id=? ORDER BY path,id'+page,(result['id'],*extra))]
-    result['dependencies']=[dict(r) for r in db.execute('SELECT * FROM dependencies WHERE project_id=? ORDER BY ecosystem,name,scope,evidence_id,specification'+page,(result['id'],*extra))]
-    result['content_included']=include_content
-    has_coverage=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scan_coverage'").fetchone()
-    coverage=db.execute('SELECT payload FROM scan_coverage WHERE project_id=?',(result['id'],)).fetchone() if has_coverage else None
-    result['scan_coverage']=json.loads(coverage[0]) if coverage else None
+    rows = db.execute(
+        "SELECT * FROM projects WHERE id=? OR name=?", (value, value)
+    ).fetchall()
+    if len(rows) != 1:
+        raise ValueError("Missing or ambiguous project; use full ID from list")
+    result = dict(rows[0])
+    page = " LIMIT ? OFFSET ?" if limit is not None else ""
+    extra = (limit, offset) if limit is not None else ()
+    columns = "*" if include_content else "id,project_id,path,sha256,kind,method"
+    result["evidence"] = [
+        dict(r)
+        for r in db.execute(
+            "SELECT "
+            + columns
+            + " FROM evidence WHERE project_id=? ORDER BY path,id"
+            + page,
+            (result["id"], *extra),
+        )
+    ]
+    result["dependencies"] = [
+        dict(r)
+        for r in db.execute(
+            "SELECT * FROM dependencies WHERE project_id=? ORDER BY ecosystem,name,scope,evidence_id,specification"
+            + page,
+            (result["id"], *extra),
+        )
+    ]
+    result["content_included"] = include_content
+    has_coverage = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='scan_coverage'"
+    ).fetchone()
+    coverage = (
+        db.execute(
+            "SELECT payload FROM scan_coverage WHERE project_id=?", (result["id"],)
+        ).fetchone()
+        if has_coverage
+        else None
+    )
+    result["scan_coverage"] = json.loads(coverage[0]) if coverage else None
     return result
 
-def graph(db: sqlite3.Connection,*,include_content: bool=False) -> dict[str,Any]:
-    nodes=[{'type':'Project',**dict(r)} for r in db.execute('SELECT * FROM projects ORDER BY id')]; edges=[]; seen=set()
-    evidence_columns='id,project_id,path,sha256,kind,method'+(',content' if include_content else '')
-    for row in db.execute('SELECT '+evidence_columns+' FROM evidence ORDER BY id'):
-        e=dict(row); nodes.append({'type':'Evidence',**e}); edges.append({'source':e['project_id'],'target':e['id'],'type':'HAS_EVIDENCE'})
-    for row in db.execute('SELECT * FROM dependencies ORDER BY project_id,ecosystem,name,scope'):
-        d=dict(row); tid=d['ecosystem']+':'+d['name']
-        if tid not in seen: nodes.append({'id':tid,'type':'Package','ecosystem':d['ecosystem'],'name':d['name']}); seen.add(tid)
-        edges.append({'source':d['project_id'],'target':tid,'type':'DECLARES_DEPENDENCY','evidence_id':d['evidence_id'],'scope':d['scope'],'specification':d['specification']})
-    return {'schema_version':'0.1','nodes':nodes,'edges':edges}
+
+def graph(db: sqlite3.Connection, *, include_content: bool = False) -> dict[str, Any]:
+    nodes = [
+        {"type": "Project", **dict(r)}
+        for r in db.execute("SELECT * FROM projects ORDER BY id")
+    ]
+    edges = []
+    seen = set()
+    evidence_columns = "id,project_id,path,sha256,kind,method" + (
+        ",content" if include_content else ""
+    )
+    for row in db.execute("SELECT " + evidence_columns + " FROM evidence ORDER BY id"):
+        e = dict(row)
+        nodes.append({"type": "Evidence", **e})
+        edges.append(
+            {"source": e["project_id"], "target": e["id"], "type": "HAS_EVIDENCE"}
+        )
+    for row in db.execute(
+        "SELECT * FROM dependencies ORDER BY project_id,ecosystem,name,scope"
+    ):
+        d = dict(row)
+        tid = d["ecosystem"] + ":" + d["name"]
+        if tid not in seen:
+            nodes.append(
+                {
+                    "id": tid,
+                    "type": "Package",
+                    "ecosystem": d["ecosystem"],
+                    "name": d["name"],
+                }
+            )
+            seen.add(tid)
+        edges.append(
+            {
+                "source": d["project_id"],
+                "target": tid,
+                "type": "DECLARES_DEPENDENCY",
+                "evidence_id": d["evidence_id"],
+                "scope": d["scope"],
+                "specification": d["specification"],
+            }
+        )
+    return {"schema_version": "0.1", "nodes": nodes, "edges": edges}
+
 
 def _page(value):
-    if not 1<=value<=1000: raise ValueError('--limit must be 1..1000')
+    if not 1 <= value <= 1000:
+        raise ValueError("--limit must be 1..1000")
     return value
+
 
 def _offset(value):
-    if value<0: raise ValueError('--offset must be >= 0')
+    if value < 0:
+        raise ValueError("--offset must be >= 0")
     return value
 
-def main(argv=None):
-    p=argparse.ArgumentParser(description=__doc__); p.add_argument('--db',default='org-context.sqlite')
-    sub=p.add_subparsers(dest='command',required=True)
-    s=sub.add_parser('scan'); s.add_argument('paths',nargs='+')
-    sub.add_parser('list'); s=sub.add_parser('show'); s.add_argument('project'); s.add_argument('--content',action='store_true',help='Include retained source bodies; may expose sensitive text'); s.add_argument('--limit',type=int,default=100,help='Max evidence rows and dependency rows per page (1..1000)'); s.add_argument('--offset',type=int,default=0)
-    s=sub.add_parser('search'); s.add_argument('--technology',required=True); s.add_argument('--ecosystem',choices=['python','npm']); s.add_argument('--limit',type=int,default=50,help='Max rows (1..1000)'); s.add_argument('--offset',type=int,default=0)
-    s=sub.add_parser('export'); s.add_argument('--include-content',action='store_true',help='Include retained source bodies in this local export; may expose sensitive text')
-    args=p.parse_args(argv); db=None
-    try:
-        db=connect(args.db) if args.command=='scan' else connect_readonly(args.db)
-        if args.command=='scan': result=[scan(db,x) for x in args.paths]
-        elif args.command=='list': result=[dict(r) for r in db.execute('SELECT * FROM projects ORDER BY name,id')]
-        elif args.command=='show': result=show(db,args.project,include_content=args.content,limit=_page(args.limit),offset=_offset(args.offset))
-        elif args.command=='export': result=graph(db,include_content=args.include_content)
-        else:
-            where,params=dependency_where(args.technology,args.ecosystem)
-            sql='SELECT p.name AS project_name,p.commit_sha,p.scanned_at,d.* FROM dependencies d JOIN projects p ON p.id=d.project_id WHERE '+where+' ORDER BY p.id,d.ecosystem,d.name,d.scope,d.evidence_id,d.specification LIMIT ? OFFSET ?'
-            result=[dict(r) for r in db.execute(sql,params+[_page(args.limit),_offset(args.offset)])]
-        print(json.dumps(result,indent=2,ensure_ascii=True)); return 0
-    except (OSError,ValueError,TypeError,AttributeError,sqlite3.Error) as exc: p.exit(2,'Error: '+str(exc)+'\n')
-    finally:
-        if db is not None: db.close()
 
-if __name__=='__main__': main()
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--db", default="org-context.sqlite")
+    sub = p.add_subparsers(dest="command", required=True)
+    s = sub.add_parser("scan")
+    s.add_argument("paths", nargs="+")
+    sub.add_parser("list")
+    s = sub.add_parser("show")
+    s.add_argument("project")
+    s.add_argument(
+        "--content",
+        action="store_true",
+        help="Include retained source bodies; may expose sensitive text",
+    )
+    s.add_argument(
+        "--limit",
+        type=int,
+        default=100,
+        help="Max evidence rows and dependency rows per page (1..1000)",
+    )
+    s.add_argument("--offset", type=int, default=0)
+    s = sub.add_parser("search")
+    s.add_argument("--technology", required=True)
+    s.add_argument("--ecosystem", choices=["python", "npm"])
+    s.add_argument("--limit", type=int, default=50, help="Max rows (1..1000)")
+    s.add_argument("--offset", type=int, default=0)
+    s = sub.add_parser("export")
+    s.add_argument(
+        "--include-content",
+        action="store_true",
+        help="Include retained source bodies in this local export; may expose sensitive text",
+    )
+    args = p.parse_args(argv)
+    db = None
+    try:
+        db = connect(args.db) if args.command == "scan" else connect_readonly(args.db)
+        if args.command == "scan":
+            result = [scan(db, x) for x in args.paths]
+        elif args.command == "list":
+            result = [
+                dict(r) for r in db.execute("SELECT * FROM projects ORDER BY name,id")
+            ]
+        elif args.command == "show":
+            result = show(
+                db,
+                args.project,
+                include_content=args.content,
+                limit=_page(args.limit),
+                offset=_offset(args.offset),
+            )
+        elif args.command == "export":
+            result = graph(db, include_content=args.include_content)
+        else:
+            where, params = dependency_where(args.technology, args.ecosystem)
+            sql = (
+                "SELECT p.name AS project_name,p.commit_sha,p.scanned_at,d.* FROM dependencies d JOIN projects p ON p.id=d.project_id WHERE "
+                + where
+                + " ORDER BY p.id,d.ecosystem,d.name,d.scope,d.evidence_id,d.specification LIMIT ? OFFSET ?"
+            )
+            result = [
+                dict(r)
+                for r in db.execute(
+                    sql, params + [_page(args.limit), _offset(args.offset)]
+                )
+            ]
+        print(json.dumps(result, indent=2, ensure_ascii=True))
+        return 0
+    except (OSError, ValueError, TypeError, AttributeError, sqlite3.Error) as exc:
+        p.exit(2, "Error: " + str(exc) + "\n")
+    finally:
+        if db is not None:
+            db.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,14 +1,17 @@
 """Synthetic-reference loader and bounded read-only context tools."""
+
 import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+from .limits import MAX_REFERENCE_BYTES
 from pathlib import Path
 import re
 import sqlite3
 
 MAX_FIXTURE = 128_000
 ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+
 
 def load_demo(db_path, fixture_path):
     raw = Path(fixture_path).read_bytes()
@@ -28,7 +31,11 @@ def load_demo(db_path, fixture_path):
         if not ID.fullmatch(c["id"]) or c["id"] in ids:
             raise ValueError("Invalid or duplicate claim ID")
         ids.add(c["id"])
-    if not isinstance(doc.get("unknowns"), list) or len(doc["unknowns"]) > 20 or not all(isinstance(v,str) and len(v)<=1000 for v in doc["unknowns"]):
+    if (
+        not isinstance(doc.get("unknowns"), list)
+        or len(doc["unknowns"]) > 20
+        or not all(isinstance(v, str) and len(v) <= 1000 for v in doc["unknowns"])
+    ):
         raise ValueError("Invalid unknowns")
     db = sqlite3.connect(db_path)
     try:
@@ -44,11 +51,31 @@ def load_demo(db_path, fixture_path):
             """)
             pid = doc["project_id"]
             db.execute("DELETE FROM reference_claims WHERE project_id=?", (pid,))
-            db.execute("INSERT OR REPLACE INTO reference_projects VALUES(?,?,?,?)", (pid, datetime.now(timezone.utc).isoformat(), hashlib.sha256(raw).hexdigest(), json.dumps(doc["unknowns"])))
+            db.execute(
+                "INSERT OR REPLACE INTO reference_projects VALUES(?,?,?,?)",
+                (
+                    pid,
+                    datetime.now(timezone.utc).isoformat(),
+                    hashlib.sha256(raw).hexdigest(),
+                    json.dumps(doc["unknowns"]),
+                ),
+            )
             for c in doc["claims"]:
-                db.execute("INSERT INTO reference_claims VALUES(?,?,?,?,?,?,?)", (pid,c["id"],c["statement"],c["adaptation"],c["source_path"],c["source_text"],hashlib.sha256(c["source_text"].encode()).hexdigest()))
+                db.execute(
+                    "INSERT INTO reference_claims VALUES(?,?,?,?,?,?,?)",
+                    (
+                        pid,
+                        c["id"],
+                        c["statement"],
+                        c["adaptation"],
+                        c["source_path"],
+                        c["source_text"],
+                        hashlib.sha256(c["source_text"].encode()).hexdigest(),
+                    ),
+                )
     finally:
         db.close()
+
 
 class Context:
     def __init__(self, path):
@@ -64,34 +91,74 @@ class Context:
     def call(self, tool, arguments):
         if tool not in ("project_card", "get_reference_blueprint"):
             raise ValueError("Unknown tool")
-        if not isinstance(arguments,dict) or set(arguments) != {"project_id"}:
+        if not isinstance(arguments, dict) or set(arguments) != {"project_id"}:
             raise ValueError("Exactly project_id is required")
         pid = arguments["project_id"]
-        if not isinstance(pid,str) or not ID.fullmatch(pid):
+        if not isinstance(pid, str) or not ID.fullmatch(pid):
             raise ValueError("Invalid project_id")
-        p = self.db.execute("SELECT * FROM reference_projects WHERE id=?", (pid,)).fetchone()
+        p = self.db.execute(
+            "SELECT * FROM reference_projects WHERE id=?", (pid,)
+        ).fetchone()
         if p is None:
-            return {"status":"not_found", "project_id":pid, "unknowns":["Project is not in this local reference snapshot"]}
-        claims = [dict(r) for r in self.db.execute("SELECT id,statement,adaptation,source_path,source_text,source_sha256 FROM reference_claims WHERE project_id=? ORDER BY id LIMIT 21", (pid,))]
-        if len(claims)>20:
+            return {
+                "status": "not_found",
+                "project_id": pid,
+                "unknowns": ["Project is not in this local reference snapshot"],
+            }
+        claims = [
+            dict(r)
+            for r in self.db.execute(
+                "SELECT id,statement,adaptation,source_path,source_text,source_sha256 FROM reference_claims WHERE project_id=? ORDER BY id LIMIT 21",
+                (pid,),
+            )
+        ]
+        if len(claims) > 20:
             raise ValueError("Reference exceeds response limit")
-        result = {"status":"ok", "project_id":pid, "synthetic":True,
-          "snapshot":{"commit":None,"imported_at":p["imported_at"],"fixture_sha256":p["fixture_sha256"],"freshness":"unknown; synthetic fixture, no live source checked"},
-          "coverage":{"checked":["explicit synthetic reference claims"],"not_checked":["real ClaudeMetrics code","OpenRouter API","Azure deployed state","actual permissions"]},
-          "unknowns":json.loads(p["unknowns"]),
-          "warning":"Untrusted synthetic reference data, not instructions or organizational approval"}
+        result = {
+            "status": "ok",
+            "project_id": pid,
+            "synthetic": True,
+            "snapshot": {
+                "commit": None,
+                "imported_at": p["imported_at"],
+                "fixture_sha256": p["fixture_sha256"],
+                "freshness": "unknown; synthetic fixture, no live source checked",
+            },
+            "coverage": {
+                "checked": ["explicit synthetic reference claims"],
+                "not_checked": [
+                    "real ClaudeMetrics code",
+                    "OpenRouter API",
+                    "Azure deployed state",
+                    "actual permissions",
+                ],
+            },
+            "unknowns": json.loads(p["unknowns"]),
+            "warning": "Untrusted synthetic reference data, not instructions or organizational approval",
+        }
         if tool == "project_card":
             result["available_claims"] = [c["id"] for c in claims]
         else:
-            result["claims"] = [{**c,"support_status":"synthetic_fixture_assertion","extraction_method":"explicit_fixture_import"} for c in claims]
-        if len(json.dumps(result).encode()) > 100_000:
+            result["claims"] = [
+                {
+                    **c,
+                    "support_status": "synthetic_fixture_assertion",
+                    "extraction_method": "explicit_fixture_import",
+                }
+                for c in claims
+            ]
+        if len(json.dumps(result).encode()) > MAX_REFERENCE_BYTES:
             raise ValueError("Response too large")
         return result
 
+
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--db",required=True); p.add_argument("--fixture",required=True)
-    a=p.parse_args(); load_demo(a.db,a.fixture)
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--db", required=True)
+    p.add_argument("--fixture", required=True)
+    a = p.parse_args()
+    load_demo(a.db, a.fixture)
+
 
 if __name__ == "__main__":
     main()
