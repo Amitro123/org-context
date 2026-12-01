@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 from . import coverage_hints, empty_results
-from .discovery import SNAPSHOT_LIMITS, snapshot
+from .discovery import PROJECT_ID_PATTERN, PROJECT_ID_RE, SNAPSHOT_LIMITS, snapshot
 
 MANIFEST_FILENAME = 'org-context.manifest.json'
 SCHEMA_VERSION = 1
@@ -13,7 +13,7 @@ MAX_ENTRYPOINTS = 20
 MAX_REFERENCES = 20
 MAX_OUT_OF_SCOPE = 10
 _CAP_ID = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}$')
-_PROJECT_ID = re.compile(r'^[0-9a-f]{64}$')
+_PROJECT_ID = PROJECT_ID_RE
 _ROOT_KEYS = {'schema_version', 'component', 'role', 'capabilities'}
 _CAP_KEYS = {'id', 'summary', 'responsibility', 'entrypoints', 'references', 'out_of_scope'}
 _ENTRY_KEYS = {'path', 'symbol'}
@@ -40,7 +40,7 @@ CAPABILITY_TOOL = {
         'properties': {
             'query': {'type': 'string', 'minLength': 1, 'maxLength': 160},
             'role': {'type': 'string', 'minLength': 1, 'maxLength': 64},
-            'project_id': {'type': 'string', 'pattern': '^[0-9a-f]{64}$'},
+            'project_id': {'type': 'string', 'pattern': '^' + PROJECT_ID_PATTERN + '$'},
             'offset': {'type': 'integer', 'minimum': 0, 'maximum': 100000},
             'limit': {'type': 'integer', 'minimum': 1, 'maximum': 20},
         },

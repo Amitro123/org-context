@@ -2,6 +2,18 @@
 from contextlib import contextmanager
 import re
 from . import empty_results
+from .ci_installs import normalize
+
+# Single source of truth for scanned project IDs (sha256 hex) used by schemas and validators.
+PROJECT_ID_PATTERN=r'[0-9a-f]{64}'
+PROJECT_ID_RE=re.compile(PROJECT_ID_PATTERN)
+
+def dependency_where(technology,eco=None):
+    """Exact declared-name predicate shared by the MCP tool and the CLI search."""
+    sql="((d.ecosystem='python' AND d.name=?) OR (d.ecosystem='npm' AND d.name=?))"
+    params=[normalize(technology),technology.lower()]
+    if eco: sql+=' AND d.ecosystem=?'; params.append(eco)
+    return sql,params
 
 PAGING={'offset':{'type':'integer','minimum':0,'maximum':100000},'limit':{'type':'integer','minimum':1,'maximum':50}}
 DISCOVERY_TOOLS=[
@@ -95,9 +107,8 @@ def call(context,name,args):
         if eco is not None and eco not in ('python','npm'): raise ValueError('Unsupported ecosystem')
         if not {'projects','dependencies','evidence'}<=context.tables:
             return {**DISCOVERY_LIMITS,'results':[],'unknowns':['No scanned inventory is available'],'empty_result':empty_results.explain(empty_results.NO_SOURCES,'find_projects_using',{'technology':technology,'ecosystem':eco,'offset':offset},{'projects':0,'dependency_declarations':0},detail='no_scanned_inventory')}
-        sql="SELECT p.id AS project_id,p.name AS project_name,p.root AS scan_root,p.commit_sha,p.scanned_at,d.ecosystem,d.name,d.scope,d.specification,e.id AS evidence_id,e.path,e.sha256 FROM dependencies d JOIN projects p ON p.id=d.project_id JOIN evidence e ON e.id=d.evidence_id WHERE ((d.ecosystem='python' AND d.name=?) OR (d.ecosystem='npm' AND d.name=?))"
-        params=[re.sub(r'[-_.]+','-',technology.lower()),technology.lower()]
-        if eco: sql+=' AND d.ecosystem=?';params.append(eco)
+        sql="SELECT p.id AS project_id,p.name AS project_name,p.root AS scan_root,p.commit_sha,p.scanned_at,d.ecosystem,d.name,d.scope,d.specification,e.id AS evidence_id,e.path,e.sha256 FROM dependencies d JOIN projects p ON p.id=d.project_id JOIN evidence e ON e.id=d.evidence_id WHERE "
+        where,params=dependency_where(technology,eco); sql+=where
         with snapshot(context.db):  # one read snapshot for the page and its empty-result explanation
             rows=[dict(r) for r in context.db.execute(sql+' ORDER BY p.id,d.ecosystem,d.name,d.scope,e.id,d.specification LIMIT ? OFFSET ?',params+[limit+1,offset])]
             has_more=len(rows)>limit
@@ -114,7 +125,7 @@ def call(context,name,args):
         return {**SNAPSHOT_LIMITS,'projects':rows[:limit],'offset':offset,'has_more':len(rows)>limit,'next_offset':offset+limit if len(rows)>limit else None,'unit':'scan_root, not necessarily distinct repository'}
     eco=args.get('ecosystem'); ids=args.get('project_ids')
     if eco is not None and eco not in ('python','npm'): raise ValueError('Unsupported ecosystem')
-    if ids is not None and (not isinstance(ids,list) or not 2<=len(ids)<=10 or not all(isinstance(x,str) and re.fullmatch(r'[0-9a-f]{64}',x) for x in ids) or len(set(ids))!=len(ids)):
+    if ids is not None and (not isinstance(ids,list) or not 2<=len(ids)<=10 or not all(isinstance(x,str) and PROJECT_ID_RE.fullmatch(x) for x in ids) or len(set(ids))!=len(ids)):
         raise ValueError('project_ids must contain 2..10 distinct full scanned IDs')
     if not {'projects','dependencies','evidence'}<=context.tables: return {**DISCOVERY_LIMITS,'groups':[],'has_more':False,'next_offset':None,'unknowns':['No scanned inventory'],'empty_result':empty_results.explain(empty_results.NO_SOURCES,'shared_dependencies',{'ecosystem':eco,'project_ids':ids,'offset':offset},{'projects':0,'dependency_declarations':0},detail='no_scanned_inventory')}
     where=[]; params=[]

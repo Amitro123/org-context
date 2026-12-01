@@ -13,6 +13,7 @@ from .capabilities import MANIFEST_FILENAME, parse_capability_manifest
 from . import skill_frontmatter
 from .workflow_refs import pipeline_metadata
 from .coverage_hints import path_mentions
+from .discovery import dependency_where
 from .ci_installs import NPM_NAME, SPEC, ci_install_declarations, normalize
 
 ALLOWED=('README','README.md','README.rst','README.txt','pyproject.toml','requirements.txt','package.json','CLAUDE.md','CODEOWNERS','.github/CODEOWNERS','docs/CODEOWNERS','.claude-plugin/plugin.json','.claude-plugin/marketplace.json',MANIFEST_FILENAME)
@@ -288,11 +289,17 @@ def scan(db,supplied):
         db.execute('INSERT OR REPLACE INTO scan_coverage VALUES(?,?)',(pid,json.dumps(coverage)))
     return {'project_id':pid,'name':root.name,'evidence_count':len(records),'dependency_count':len(deps),'declaration_count':declaration_count,'capability_count':len(caps),'skipped':skipped,'coverage':coverage}
 
-def show(db,value):
+def show(db,value,*,include_content=True,limit=None,offset=0):
+    """Project detail. The CLI passes include_content=False and a page size; library callers keep the full view."""
     rows=db.execute('SELECT * FROM projects WHERE id=? OR name=?',(value,value)).fetchall()
     if len(rows)!=1: raise ValueError('Missing or ambiguous project; use full ID from list')
     result=dict(rows[0])
-    for table in ('evidence','dependencies'): result[table]=[dict(r) for r in db.execute('SELECT * FROM '+table+' WHERE project_id=?',(result['id'],))]
+    page=' LIMIT ? OFFSET ?' if limit is not None else ''
+    extra=(limit,offset) if limit is not None else ()
+    columns='*' if include_content else 'id,project_id,path,sha256,kind,method'
+    result['evidence']=[dict(r) for r in db.execute('SELECT '+columns+' FROM evidence WHERE project_id=? ORDER BY path,id'+page,(result['id'],*extra))]
+    result['dependencies']=[dict(r) for r in db.execute('SELECT * FROM dependencies WHERE project_id=? ORDER BY ecosystem,name,scope,evidence_id,specification'+page,(result['id'],*extra))]
+    result['content_included']=include_content
     coverage=db.execute('SELECT payload FROM scan_coverage WHERE project_id=?',(result['id'],)).fetchone()
     result['scan_coverage']=json.loads(coverage[0]) if coverage else None
     return result
@@ -308,25 +315,32 @@ def graph(db,*,include_content=False):
         edges.append({'source':d['project_id'],'target':tid,'type':'DECLARES_DEPENDENCY','evidence_id':d['evidence_id'],'scope':d['scope'],'specification':d['specification']})
     return {'schema_version':'0.1','nodes':nodes,'edges':edges}
 
+def _page(value):
+    if not 1<=value<=1000: raise ValueError('--limit must be 1..1000')
+    return value
+
+def _offset(value):
+    if value<0: raise ValueError('--offset must be >= 0')
+    return value
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__); p.add_argument('--db',default='org-context.sqlite')
     sub=p.add_subparsers(dest='command',required=True)
     s=sub.add_parser('scan'); s.add_argument('paths',nargs='+')
-    sub.add_parser('list'); s=sub.add_parser('show'); s.add_argument('project')
-    s=sub.add_parser('search'); s.add_argument('--technology',required=True); s.add_argument('--ecosystem',choices=['python','npm'])
+    sub.add_parser('list'); s=sub.add_parser('show'); s.add_argument('project'); s.add_argument('--content',action='store_true',help='Include retained source bodies; may expose sensitive text'); s.add_argument('--limit',type=int,default=100,help='Max evidence rows and dependency rows per page (1..1000)'); s.add_argument('--offset',type=int,default=0)
+    s=sub.add_parser('search'); s.add_argument('--technology',required=True); s.add_argument('--ecosystem',choices=['python','npm']); s.add_argument('--limit',type=int,default=50,help='Max rows (1..1000)'); s.add_argument('--offset',type=int,default=0)
     s=sub.add_parser('export'); s.add_argument('--include-content',action='store_true',help='Include retained source bodies in this local export; may expose sensitive text')
     args=p.parse_args(argv); db=None
     try:
         db=connect(args.db) if args.command=='scan' else connect_readonly(args.db)
         if args.command=='scan': result=[scan(db,x) for x in args.paths]
         elif args.command=='list': result=[dict(r) for r in db.execute('SELECT * FROM projects ORDER BY name,id')]
-        elif args.command=='show': result=show(db,args.project)
+        elif args.command=='show': result=show(db,args.project,include_content=args.content,limit=_page(args.limit),offset=_offset(args.offset))
         elif args.command=='export': result=graph(db,include_content=args.include_content)
         else:
-            sql="SELECT p.name AS project_name,p.commit_sha,p.scanned_at,d.* FROM dependencies d JOIN projects p ON p.id=d.project_id WHERE ((d.ecosystem='python' AND d.name=?) OR (d.ecosystem='npm' AND d.name=?))"
-            params=[normalize(args.technology),args.technology.lower()]
-            if args.ecosystem: sql+=' AND d.ecosystem=?'; params.append(args.ecosystem)
-            result=[dict(r) for r in db.execute(sql+' ORDER BY p.id,d.scope',params)]
+            where,params=dependency_where(args.technology,args.ecosystem)
+            sql='SELECT p.name AS project_name,p.commit_sha,p.scanned_at,d.* FROM dependencies d JOIN projects p ON p.id=d.project_id WHERE '+where+' ORDER BY p.id,d.ecosystem,d.name,d.scope,d.evidence_id,d.specification LIMIT ? OFFSET ?'
+            result=[dict(r) for r in db.execute(sql,params+[_page(args.limit),_offset(args.offset)])]
         print(json.dumps(result,indent=2,ensure_ascii=True)); return 0
     except (OSError,ValueError,TypeError,AttributeError,sqlite3.Error) as exc: p.exit(2,'Error: '+str(exc)+'\n')
     finally:

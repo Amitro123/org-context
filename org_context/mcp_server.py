@@ -1,17 +1,20 @@
 """Experimental bounded local stdio MCP tools, protocol 2025-03-26."""
 import argparse
 import json
+import logging
+import sqlite3
 import sys
 from . import __version__
-from .inventory_context import Context,EVIDENCE_KINDS
+from .inventory_context import Context,EVIDENCE_KINDS,CARD_PROJECT_ID_PATTERN
 from .capabilities import CAPABILITY_TOOL,find_capabilities
 from .evidence_pages import READ_TOOL,read_evidence,add_scan_root
 from .discovery import DISCOVERY_TOOLS,NAMES as DISCOVERY_NAMES,PAGING,call as discovery_call,snapshot
+log=logging.getLogger('org_context.mcp')  # stderr only: stdout is the protocol channel
 VERSION='2025-03-26'
 MAX_LINE=16384
 HARD_LIMIT=1_048_576
-PROJECT_SCHEMA={'type':'object','properties':{'project_id':{'type':'string','minLength':1,'maxLength':128}},'required':['project_id'],'additionalProperties':False}
-CARD_SCHEMA={'type':'object','properties':{'project_id':{'type':'string','minLength':1,'maxLength':128},'evidence_offset':{'type':'integer','minimum':0,'maximum':100000},'evidence_limit':{'type':'integer','minimum':1,'maximum':20},'evidence_kind':{'type':'string','enum':list(EVIDENCE_KINDS)},'evidence_path':{'type':'string','minLength':1,'maxLength':256}},'required':['project_id'],'additionalProperties':False}
+PROJECT_SCHEMA={'type':'object','properties':{'project_id':{'type':'string','pattern':'^'+CARD_PROJECT_ID_PATTERN+'$'}},'required':['project_id'],'additionalProperties':False}
+CARD_SCHEMA={'type':'object','properties':{'project_id':{'type':'string','pattern':'^'+CARD_PROJECT_ID_PATTERN+'$'},'evidence_offset':{'type':'integer','minimum':0,'maximum':100000},'evidence_limit':{'type':'integer','minimum':1,'maximum':20},'evidence_kind':{'type':'string','enum':list(EVIDENCE_KINDS)},'evidence_path':{'type':'string','minLength':1,'maxLength':256}},'required':['project_id'],'additionalProperties':False}
 TOOLS=[
  {'name':'project_card','description':'Read scanned project evidence (paged/filterable), dependencies and coverage, or a synthetic reference card. evidence_limit is 1..20. evidence_kind filters evidence only (dependencies are the root dependencies array, not an evidence kind). Workflow evidence carries lexical references only: empty workflow_declarations.references does NOT mean a pipeline does not deploy (deploy steps, IaC and collector configuration are not classified or indexed); read coverage.workflow_body_semantics, deploy_steps_classified, workflow_body.path_mentions (non-authoritative) and coverage.not_indexed_path_patterns_suggested (suggestions, not scan results).','inputSchema':CARD_SCHEMA},
  {'name':'get_reference_blueprint','description':'Read a synthetic reference; real scanned projects return not_available unless a reference is separately supported. Takes project_id only; any other property is rejected.','inputSchema':PROJECT_SCHEMA}]
@@ -44,7 +47,7 @@ class Session:
             self.initialized=True
             value={'protocolVersion':VERSION,'capabilities':{'tools':{'listChanged':False}},'serverInfo':{'name':'org-context','version':__version__}}
         elif method=='ping': value={}
-        elif not self.ready: return error(rid,-32002,'Initialize and send notifications/initialized first')
+        elif not self.initialized: return error(rid,-32002,'Initialize first')  # notifications/initialized is optional for real clients
         elif method=='tools/list':
             if params.get('cursor') is not None: return error(rid,-32602,'No cursor supported')
             value={'tools':self.tools}
@@ -66,7 +69,9 @@ class Session:
                 if len(text)>200000: raise ValueError('Result too large; narrow inventory')
                 value={'content':[{'type':'text','text':text}],'isError':False}
             except ValueError as exc: value={'content':[{'type':'text','text':str(exc)}],'isError':True}
-            except Exception: value={'content':[{'type':'text','text':'Context read failed'}],'isError':True}
+            except Exception as exc:  # last resort: keep the server alive, but never silently
+                log.error('tool %s failed: %s',name,type(exc).__name__,exc_info=True)
+                value={'content':[{'type':'text','text':'Context read failed'}],'isError':True,'error_type':type(exc).__name__}
         else: return error(rid,-32601,'Method not found')
         return {'jsonrpc':'2.0','id':rid,'result':value}
 
@@ -106,8 +111,11 @@ def main():
     p.add_argument('--evidence-pages',action='store_true',help='Opt in to scanned-evidence excerpts and bounded document paging; may reveal sensitive retained text')
     p.add_argument('--self-test',action='store_true',help='Print the tool names this server would expose (no evidence-body tool unless --evidence-pages) and exit 0; for checking a client configuration without a client')
     a=p.parse_args()
+    logging.basicConfig(stream=sys.stderr,level=logging.WARNING,format='org-context: %(levelname)s %(message)s')
     try: context=Context(a.db)
-    except Exception: p.exit(2,'Inventory/reference database missing or invalid. Scan or import first.\n')
+    except (OSError,ValueError,sqlite3.Error) as exc:
+        log.error('cannot open %s: %s',a.db,type(exc).__name__)
+        p.exit(2,'Inventory/reference database missing or invalid. Scan or import first.\n')
     if a.self_test:
         try:
             print(json.dumps({'server':'org-context','version':__version__,'tools':[t['name'] for t in Session(context,evidence_pages=a.evidence_pages).tools]}))
