@@ -1,8 +1,9 @@
 """Read-only discovery/comparison over declared inventory, not runtime topology."""
 
-from contextlib import contextmanager
 import re
+from contextlib import contextmanager
 from typing import Any
+
 from . import empty_results
 from .ci_installs import normalize
 from .limits import MAX_OFFSET
@@ -89,9 +90,8 @@ MATCHING = (
 )
 
 
-def _explain_projects_empty(context, technology, eco, offset, sql, params):
+def _explain_projects_empty(context, technology, eco, offset, where, params):
     """Classify an empty find_projects_using page from counts over the same read snapshot."""
-    where = sql.split(" WHERE ", 1)[1]
     with snapshot(context.db):
         total = context.db.execute(
             "SELECT COUNT(*) FROM dependencies d JOIN projects p ON p.id=d.project_id JOIN evidence e ON e.id=d.evidence_id WHERE "
@@ -248,17 +248,27 @@ def near_misses(context, token, eco):
     return {"semantics": NEAR_MISS_SEMANTICS, "names": rows}
 
 
+import itertools
+import threading
+
+_snapshot_ids = itertools.count(1)
+_snapshot_lock = threading.Lock()
+
+
 @contextmanager
 def snapshot(db):
-    db.execute("SAVEPOINT org_context_discovery")
+    with _snapshot_lock:
+        seq = next(_snapshot_ids)
+    name = f"org_context_discovery_{seq}"
+    db.execute(f"SAVEPOINT {name}")
     try:
         yield
     except BaseException:
-        db.execute("ROLLBACK TO org_context_discovery")
-        db.execute("RELEASE org_context_discovery")
+        db.execute(f"ROLLBACK TO {name}")
+        db.execute(f"RELEASE {name}")
         raise
     else:
-        db.execute("RELEASE org_context_discovery")
+        db.execute(f"RELEASE {name}")
 
 
 def paging(args, default_limit=20):
@@ -344,7 +354,7 @@ def call(context: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
                 if offset == 0:
                     result["near_miss_hints"] = near_misses(context, params[0], eco)
                 result["empty_result"] = _explain_projects_empty(
-                    context, technology, eco, offset, sql, params
+                    context, technology, eco, offset, where, params
                 )
         return result
     offset, limit = paging(args)

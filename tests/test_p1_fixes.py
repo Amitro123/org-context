@@ -3,11 +3,12 @@
 import contextlib
 import io
 import json
-from pathlib import Path
 import re
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
+
 from org_context import cli, mcp_server
 from org_context.inventory_context import Context
 
@@ -75,18 +76,20 @@ class McpTests(Base):
     def test_unexpected_failure_is_logged_and_typed(self):
         s = mcp_server.Session(self.ctx)
         s.handle(INIT)
-        with mock.patch(
-            "org_context.mcp_server.discovery_call", side_effect=KeyError("boom")
+        with (
+            mock.patch(
+                "org_context.mcp_server.discovery_call", side_effect=KeyError("boom")
+            ),
+            self.assertLogs("org_context.mcp", level="ERROR") as logs,
         ):
-            with self.assertLogs("org_context.mcp", level="ERROR") as logs:
-                r = s.handle(
-                    {
-                        "jsonrpc": "2.0",
-                        "id": 3,
-                        "method": "tools/call",
-                        "params": {"name": "list_projects", "arguments": {}},
-                    }
-                )
+            r = s.handle(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {"name": "list_projects", "arguments": {}},
+                }
+            )
         self.assertEqual(r["result"]["error_type"], "KeyError")
         self.assertTrue(r["result"]["isError"])
         self.assertIn("KeyError", logs.output[0])

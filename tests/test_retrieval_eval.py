@@ -1,10 +1,11 @@
 import json
 import sqlite3
 import tempfile
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
-from org_context.retrieval_eval import validate, pointer, evaluate, read_cases, main
+
+from org_context.retrieval_eval import evaluate, main, pointer, read_cases, validate
 
 
 class RetrievalEvalTests(unittest.TestCase):

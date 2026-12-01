@@ -1,15 +1,16 @@
 import io
 import json
-from pathlib import Path
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
-from org_context.cli import connect, scan, commit
+from pathlib import Path
+
+from org_context.cli import commit, connect, scan
 from org_context.inventory_context import Context
+from org_context.mcp_server import HARD_LIMIT, MAX_LINE, Session, serve
 from org_context.reference import load_demo
-from org_context.mcp_server import Session, serve, MAX_LINE, HARD_LIMIT
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -183,6 +184,7 @@ class ContextTests(unittest.TestCase):
             input="".join(json.dumps(r) + "\n" for r in requests).encode("utf-8"),
             capture_output=True,
             timeout=10,
+            check=False,
         )
         self.assertEqual(p.returncode, 0, p.stderr)
         rows = [json.loads(x) for x in p.stdout.decode("ascii").splitlines()]

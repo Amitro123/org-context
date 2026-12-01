@@ -1,23 +1,25 @@
 """Bounded local repository inventory; source content is untrusted data."""
 
 import argparse
-from collections import Counter
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import sqlite3
 import subprocess
 import tomllib
+from collections import Counter
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
+
+from . import DEPENDENCY_SCHEMA_VERSION, GRAPH_SCHEMA_VERSION, skill_frontmatter
 from .capabilities import MANIFEST_FILENAME, parse_capability_manifest
-from . import skill_frontmatter
-from .workflow_refs import pipeline_metadata
+from .ci_installs import NPM_NAME, SPEC, ci_install_declarations, normalize
 from .coverage_hints import path_mentions
 from .discovery import dependency_where
-from .ci_installs import NPM_NAME, SPEC, ci_install_declarations, normalize
+from .limits import MAX_CONTENT_BYTES as MAX_BYTES
+from .workflow_refs import pipeline_metadata
 
 ALLOWED = (
     "README",
@@ -61,7 +63,6 @@ UNSUPPORTED = (
     "dependency-group include expansion",
     "CI script execution and indirect installs",
 )
-MAX_BYTES = 256000
 MAX_FILES = 128
 SCAN_TOTAL_BYTES = 2_000_000
 MAX_MANIFEST_TEXT = 1024
@@ -117,7 +118,7 @@ def connect_readonly(path):
 def _migrate_dependency_specs(db):
     """Upgrade only the known legacy constraint, inside the scan transaction."""
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version > 1:
+    if version > DEPENDENCY_SCHEMA_VERSION:
         raise ValueError("Unsupported inventory schema version")
     old_key = ("project_id", "ecosystem", "name", "scope", "evidence_id")
     new_key = old_key + ("specification",)
@@ -157,13 +158,13 @@ def _migrate_dependency_specs(db):
         )
         db.execute("DROP TABLE dependencies")
         db.execute("ALTER TABLE dependencies_spec_upgrade RENAME TO dependencies")
-    db.execute("PRAGMA user_version=1")
+    db.execute(f"PRAGMA user_version={DEPENDENCY_SCHEMA_VERSION}")
 
 
 def workflow_actions(text, notes):
     """Lexically list `uses:` values; unparsed values are counted, never stored."""
     actions = []
-    for match in re.finditer(r"^\s*-?\s*uses:[ \t]*(.*)$", text, re.M):
+    for match in re.finditer(r"^\s*-?\s*uses:[ \t]*(.*)$", text, re.MULTILINE):
         value = re.sub(r"\s+#.*$", "", match[1]).strip()
         quoted = re.fullmatch(r'(["\'])(.*)\1', value)
         if quoted:
@@ -217,7 +218,7 @@ def git_root_info(root):
             raw = raw[:-1]
         if raw == "":
             return {"git_root_relation": "repository_root", "git_relative_prefix": ""}
-        prefix = raw[:-1] if raw.endswith("/") else raw
+        prefix = raw.removesuffix("/")
         if (
             prefix
             and len(prefix) <= 256
@@ -431,7 +432,8 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             str(c),
         ),
     )
-    candidates = [c for c in found if c not in set(present)]
+    present_set = set(present)
+    candidates = [c for c in found if c not in present_set]
     if len(present) > MAX_FILES:
         for dropped in present[MAX_FILES:]:
             name = dropped.relative_to(root).as_posix()
@@ -466,13 +468,13 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             if raw is None:
                 with source.open("rb") as f:
                     raw = f.read(MAX_BYTES + 1)
-                budget["reads"][name] = raw
             if len(raw) > MAX_BYTES:
                 # An oversized manifest must not silently replace the stored capabilities with nothing.
                 if name == MANIFEST_FILENAME:
                     raise SourceFormatError("manifest exceeds the size limit")
                 skipped.append({"path": name, "reason": "size_limit"})
                 continue
+            budget["reads"][name] = raw
             if name not in budget["charged"]:
                 if budget["used"] + len(raw) > SCAN_TOTAL_BYTES:
                     if name == MANIFEST_FILENAME:
@@ -490,23 +492,40 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             content = None
             kind = "manifest"
             method = "structured_parser"
-            if name.endswith("/plugin.json") or name.endswith("/marketplace.json"):
+            if name.endswith(("/plugin.json", "/marketplace.json")):
                 doc = json.loads(text)
                 if not isinstance(doc, dict):
                     raise SourceFormatError("plugin manifest must be an object")
-                summary = {
-                    k: doc[k][:MAX_MANIFEST_TEXT]
-                    for k in ("name", "version", "description")
-                    if isinstance(doc.get(k), str)
-                }
+                summary = {}
+                for k in ("name", "version", "description"):
+                    if isinstance(doc.get(k), str):
+                        raw = doc[k]
+                        summary[k] = raw[:MAX_MANIFEST_TEXT]
+                        if len(raw) > MAX_MANIFEST_TEXT:
+                            omitted.append(
+                                {
+                                    "path": name,
+                                    "reason": "field_truncated",
+                                    "count": 1,
+                                }
+                            )
                 if "plugins" in doc:
                     if not isinstance(doc["plugins"], list):
                         raise SourceFormatError("plugins must be a list")
-                    summary["plugin_names"] = [
+                    all_names = [
                         x["name"][:MAX_MANIFEST_TEXT]
                         for x in doc["plugins"]
                         if isinstance(x, dict) and isinstance(x.get("name"), str)
-                    ][:MAX_PLUGIN_NAMES]
+                    ]
+                    summary["plugin_names"] = all_names[:MAX_PLUGIN_NAMES]
+                    if len(all_names) > MAX_PLUGIN_NAMES:
+                        omitted.append(
+                            {
+                                "path": name,
+                                "reason": "field_truncated",
+                                "count": len(all_names) - MAX_PLUGIN_NAMES,
+                            }
+                        )
                 content = json.dumps(summary, ensure_ascii=False)
                 kind = "plugin_manifest"
             elif name.startswith(".github/workflows/"):
@@ -630,7 +649,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             )
     deps = list(dict.fromkeys(deps))
     coverage = {
-        "dependency_schema_version": 1,
+        "dependency_schema_version": DEPENDENCY_SCHEMA_VERSION,
         **git_root_info(root),
         "checked": checked,
         "skipped": skipped,
@@ -664,7 +683,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
                 root.name,
                 str(root),
                 commit(root),
-                datetime.now(timezone.utc).isoformat(),
+                datetime.now(UTC).isoformat(),
             ),
         )
         db.executemany("INSERT INTO evidence VALUES(?,?,?,?,?,?,?)", records)
@@ -778,7 +797,7 @@ def graph(db: sqlite3.Connection, *, include_content: bool = False) -> dict[str,
                 "specification": d["specification"],
             }
         )
-    return {"schema_version": "0.1", "nodes": nodes, "edges": edges}
+    return {"schema_version": GRAPH_SCHEMA_VERSION, "nodes": nodes, "edges": edges}
 
 
 def _page(value):
@@ -828,14 +847,23 @@ def main(argv=None):
     args = p.parse_args(argv)
     db = None
     try:
-        db = connect(args.db) if args.command == "scan" else connect_readonly(args.db)
         if args.command == "scan":
+            for root_path in args.paths:
+                rp = Path(root_path).expanduser()
+                if rp.is_symlink():
+                    raise ValueError("Root symlinks are not accepted")
+                resolved = rp.resolve(strict=True)
+                if not resolved.is_dir():
+                    raise ValueError("Root must be a directory")
+            db = connect(args.db)
             result = [scan(db, x) for x in args.paths]
         elif args.command == "list":
+            db = connect_readonly(args.db)
             result = [
                 dict(r) for r in db.execute("SELECT * FROM projects ORDER BY name,id")
             ]
         elif args.command == "show":
+            db = connect_readonly(args.db)
             result = show(
                 db,
                 args.project,
@@ -844,8 +872,10 @@ def main(argv=None):
                 offset=_offset(args.offset),
             )
         elif args.command == "export":
+            db = connect_readonly(args.db)
             result = graph(db, include_content=args.include_content)
         else:
+            db = connect_readonly(args.db)
             where, params = dependency_where(args.technology, args.ecosystem)
             sql = (
                 "SELECT p.name AS project_name,p.commit_sha,p.scanned_at,d.* FROM dependencies d JOIN projects p ON p.id=d.project_id WHERE "

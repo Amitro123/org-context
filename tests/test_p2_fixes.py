@@ -1,9 +1,10 @@
 """Regression tests for the P2 code-review findings."""
 
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
+
 from org_context import cli, validation
 
 
@@ -49,6 +50,7 @@ class BundledTemplateTests(unittest.TestCase):
     def test_template_is_packaged_and_printable(self):
         import contextlib
         import io
+
         from org_context import retrieval_eval
 
         out = io.StringIO()

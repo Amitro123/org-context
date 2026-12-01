@@ -1,8 +1,8 @@
 import json
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 from org_context import cli
 from org_context.discovery import call

@@ -1,10 +1,11 @@
 """CI install commands in workflow step shell text become ci-install:<path> declarations."""
 
-from collections import Counter
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from collections import Counter
+from pathlib import Path
+
 from org_context import ci_installs, cli
 from org_context.ci_installs import ci_install_declarations
 from org_context.inventory_context import Context
@@ -24,7 +25,7 @@ def names(rows):
 
 
 def steps(*runs):
-    return "jobs:\n  t:\n    steps:\n" + "".join("      - run: %s\n" % r for r in runs)
+    return "jobs:\n  t:\n    steps:\n" + "".join(f"      - run: {r}\n" for r in runs)
 
 
 class ExtractorTests(unittest.TestCase):
@@ -196,7 +197,7 @@ class ExtractorTests(unittest.TestCase):
         self.assertEqual(extract(steps("pip install d"), "azure")[0], [])
 
     def test_limits(self):
-        rows, notes = extract(steps(*("pip install p%d" % i for i in range(60))))
+        rows, notes = extract(steps(*(f"pip install p{i}" for i in range(60))))
         self.assertEqual(len(rows), 50)
         self.assertEqual(notes, Counter({"ci_install_over_limit": 10}))
         rows, notes = extract(
@@ -451,7 +452,7 @@ class ScanTests(ScanCase):
             GH,
             steps(
                 "pip install evil; touch MARKER",
-                'pip install evil2 && touch "%s"' % marker,
+                f'pip install evil2 && touch "{marker}"',
             ),
         )
         cli.scan(self.db, self.repo)
@@ -544,8 +545,7 @@ class StructureTests(ScanCase):
         for header in (">", ">-", ">+"):
             self.write(
                 GH,
-                "jobs:\n  test:\n    steps:\n    - run: %s\n        pip install\n        pytest\n"
-                % header,
+                f"jobs:\n  test:\n    steps:\n    - run: {header}\n        pip install\n        pytest\n",
             )
             cli.scan(self.db, self.repo)
             self.assertEqual(
@@ -644,7 +644,7 @@ class FollowupTests(ScanCase):
     def test_indicator_variants(self):
         body = "          pip install real\n          phantom\n"
         for header in (">2", ">2-", ">-2", ">+2", ">2+"):
-            text = "jobs:\n  t:\n    steps:\n    - run: %s\n%s" % (header, body)
+            text = f"jobs:\n  t:\n    steps:\n    - run: {header}\n{body}"
             self.assertEqual(names(extract(text)[0]), [("python", "real", "")], header)
         # an indicator that matches the content indentation folds as usual
         text = "jobs:\n  t:\n    steps:\n    - run: >4\n        pip install\n        pytest\n"
@@ -663,10 +663,7 @@ class FollowupTests(ScanCase):
 
     def test_simple_forms_are_unchanged(self):
         for header in (">", ">-", ">+"):
-            text = (
-                "jobs:\n  t:\n    steps:\n    - run: %s\n        pip install\n        pytest\n"
-                % header
-            )
+            text = f"jobs:\n  t:\n    steps:\n    - run: {header}\n        pip install\n        pytest\n"
             self.assertEqual(
                 names(extract(text)[0]), [("python", "pytest", "")], header
             )
@@ -727,10 +724,9 @@ class OpaqueScalarTests(ScanCase):
         close = close or quote
         return (
             self.PREFIX
-            + "    - name: %sAn example\n" % quote
+            + f"    - name: {quote}An example\n"
             + "      filler\n" * filler
-            + "      run: pip install phantom\n      end%s\n      run: pip install real\n"
-            % close
+            + f"      run: pip install phantom\n      end{close}\n      run: pip install real\n"
         )
 
     def test_long_quoted_scalars_are_never_resumed_inside(self):
@@ -747,10 +743,9 @@ class OpaqueScalarTests(ScanCase):
                 key = "k: " if opener == "{" else ""
                 text = (
                     self.PREFIX
-                    + "    - name: %s%s1,\n" % (opener, key)
+                    + f"    - name: {opener}{key}1,\n"
                     + "      filler,\n" * filler
-                    + "      run: pip install phantom ,\n      end%s\n      run: pip install real\n"
-                    % closer
+                    + f"      run: pip install phantom ,\n      end{closer}\n      run: pip install real\n"
                 )
                 self.assertEqual(
                     names(extract(text)[0]), [("python", "real", "")], (opener, filler)
@@ -779,8 +774,7 @@ class OpaqueScalarTests(ScanCase):
             for quote in ('"', "'"):
                 text = (
                     self.PREFIX
-                    + "    - name: %s%sAn example\n      run: pip install phantom\n      end%s\n      run: pip install real\n"
-                    % (props, quote, quote)
+                    + f"    - name: {props}{quote}An example\n      run: pip install phantom\n      end{quote}\n      run: pip install real\n"
                 )
                 self.assertEqual(
                     names(extract(text)[0]), [("python", "real", "")], (props, quote)
@@ -827,8 +821,7 @@ class OpaqueScalarTests(ScanCase):
             self.write(
                 GH,
                 self.PREFIX
-                + '    - name: %s"An example\n      run: pip install phantom\n      end"\n      run: pip install real\n'
-                % props,
+                + f'    - name: {props}"An example\n      run: pip install phantom\n      end"\n      run: pip install real\n',
             )
             cli.scan(self.db, self.repo)
             self.assertEqual(self.find("phantom"), [], props)
@@ -836,7 +829,7 @@ class OpaqueScalarTests(ScanCase):
 
     def test_shell_text_with_bang_or_ampersand_is_not_a_property(self):
         for command in ("! grep x && pip install real", "pip install real & echo done"):
-            text = self.PREFIX + "    - run: %s\n" % command
+            text = self.PREFIX + f"    - run: {command}\n"
             self.assertEqual(names(extract(text)[0]), [("python", "real", "")], command)
 
 
@@ -913,10 +906,10 @@ class HygieneAndLimitTests(ScanCase):
         ]
         for text in outputs:
             for i in range(1, 6):
-                self.assertNotIn("SENTINEL%d" % i, text)
+                self.assertNotIn(f"SENTINEL{i}", text)
 
     def test_limits_and_duplicates(self):
-        self.write(GH, steps(*("pip install p%d" % i for i in range(60))))
+        self.write(GH, steps(*(f"pip install p{i}" for i in range(60))))
         result = cli.scan(self.db, self.repo)
         self.assertEqual(
             self.db.execute("SELECT COUNT(*) FROM dependencies").fetchone()[0], 50

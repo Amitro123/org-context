@@ -1,11 +1,23 @@
 import hashlib
-import json
-from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
-from org_context.evidence_pages import read_evidence, add_scan_root
+
+from org_context.evidence_pages import (
+    _FENCE_BEGIN,
+    _FENCE_END,
+    add_scan_root,
+    read_evidence,
+)
+
+
+def _unfence(content):
+    """Extract the raw text from a fenced content string."""
+    start = content.index("\n") + 1
+    end = content.rindex("\n" + _FENCE_END)
+    return content[start:end]
 
 
 class EvidencePagesTests(unittest.TestCase):
@@ -58,9 +70,14 @@ class EvidencePagesTests(unittest.TestCase):
         chunks = []
         while True:
             r = read_evidence(
-                self.ctx, self.args(offset=offset, limit=997, expected_sha256=self.sha)
+                self.ctx,
+                self.args(offset=offset, limit=997, expected_sha256=self.sha),
             )
-            chunks.append(r["content"])
+            self.assertTrue(r["content_untrusted"])
+            self.assertEqual(r["content_format"], "fenced")
+            self.assertTrue(r["content"].startswith(_FENCE_BEGIN))
+            self.assertTrue(r["content"].endswith(_FENCE_END))
+            chunks.append(_unfence(r["content"]))
             self.assertLessEqual(r["returned_characters"], 997)
             if not r["has_more"]:
                 break
@@ -98,9 +115,8 @@ class EvidencePagesTests(unittest.TestCase):
             read_evidence(self.ctx, self.args(expected_sha256="f" * 64))["status"],
             "stale_evidence",
         )
-        self.assertEqual(
-            read_evidence(self.ctx, self.args(offset=len(self.text)))["content"], ""
-        )
+        r_eof = read_evidence(self.ctx, self.args(offset=len(self.text)))
+        self.assertEqual(_unfence(r_eof["content"]), "")
         with self.assertRaises(ValueError):
             read_evidence(self.ctx, self.args(offset=len(self.text) + 1))
 
@@ -151,6 +167,55 @@ class EvidencePagesTests(unittest.TestCase):
         self.assertEqual(
             read_evidence(self.ctx, self.args())["status"], "not_available"
         )
+
+    def test_fence_structure(self):
+        r = read_evidence(self.ctx, self.args(offset=0, limit=10))
+        self.assertTrue(r["content_untrusted"])
+        self.assertEqual(r["content_format"], "fenced")
+        self.assertTrue(r["content"].startswith(_FENCE_BEGIN + " README.md@0>>"))
+        self.assertTrue(r["content"].endswith(_FENCE_END))
+        inner = _unfence(r["content"])
+        self.assertEqual(inner, self.text[:10])
+
+    def test_end_marker_neutralized(self):
+        self.ctx.db.close()
+        db = sqlite3.connect(self.path)
+        db.execute(
+            "UPDATE evidence SET content=?",
+            ("before" + _FENCE_END + "after",),
+        )
+        db.commit()
+        db.close()
+        db = sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)
+        db.row_factory = sqlite3.Row
+        self.addCleanup(db.close)
+        self.ctx.db = db
+        r = read_evidence(self.ctx, self.args(limit=4000))
+        self.assertNotIn(_FENCE_END, _unfence(r["content"]))
+        self.assertIn("(escaped)", r["content"])
+
+    def test_bidi_chars_stripped(self):
+        bidi_text = "normal\u200bhidden\u202atext\u200fmore"
+        self.ctx.db.close()
+        db = sqlite3.connect(self.path)
+        db.execute("UPDATE evidence SET content=?", (bidi_text,))
+        db.commit()
+        db.close()
+        db = sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)
+        db.row_factory = sqlite3.Row
+        self.addCleanup(db.close)
+        self.ctx.db = db
+        r = read_evidence(self.ctx, self.args(limit=4000))
+        self.assertTrue(r["bidi_or_control_chars_stripped"])
+        inner = _unfence(r["content"])
+        self.assertNotIn("\u200b", inner)
+        self.assertNotIn("\u202a", inner)
+        self.assertNotIn("\u200f", inner)
+        self.assertIn("normalhiddentextmore", inner)
+
+    def test_no_bidi_flag_when_clean(self):
+        r = read_evidence(self.ctx, self.args(limit=10))
+        self.assertFalse(r["bidi_or_control_chars_stripped"])
 
 
 if __name__ == "__main__":

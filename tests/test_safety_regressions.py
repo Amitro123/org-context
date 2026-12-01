@@ -1,21 +1,20 @@
 """Regression cases for the three safety findings; no network or external repos."""
 
 import contextlib
-import hashlib
 import io
 import json
-from pathlib import Path
 import sqlite3
 import subprocess
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
+from pathlib import Path
 from unittest import mock
+
 from org_context import cli
 from org_context.discovery import call as discovery_call
 from org_context.inventory_context import Context
-from org_context.mcp_server import Session, serve, MAX_LINE, HARD_LIMIT
+from org_context.mcp_server import HARD_LIMIT, MAX_LINE, Session, serve
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = "RETAINED_BODY_SENTINEL_5f0c"
@@ -192,9 +191,11 @@ class SpecIntegrityTests(SafetyCase):
             migrate(db)
             raise RuntimeError("injected migration failure")
 
-        with mock.patch("org_context.cli._migrate_dependency_specs", side_effect=fail):
-            with self.assertRaises(RuntimeError):
-                cli.scan(self.db, self.repo)
+        with (
+            mock.patch("org_context.cli._migrate_dependency_specs", side_effect=fail),
+            self.assertRaises(RuntimeError),
+        ):
+            cli.scan(self.db, self.repo)
         self.assertEqual(self.key(), before)
         self.assertEqual(
             [tuple(r) for r in self.db.execute("SELECT * FROM dependencies")], rows
@@ -330,8 +331,10 @@ class ContentGateTests(SafetyCase):
         response = s.handle(
             request("read_evidence", {"project_id": pid, "evidence_id": eid})
         )
-        body = json.loads(response["result"]["content"][0]["text"])["content"]
-        self.assertEqual(body, README_BODY)
+        result = json.loads(response["result"]["content"][0]["text"])
+        self.assertTrue(result["content_untrusted"])
+        self.assertEqual(result["content_format"], "fenced")
+        self.assertIn(README_BODY, result["content"])
         self.assertNotIn(MARKER, json.dumps(self.card(c, pid, False)[1]))
         self.assertEqual(before, self.path.read_bytes())
 
@@ -395,6 +398,7 @@ class ContentGateTests(SafetyCase):
                 input=payload,
                 capture_output=True,
                 timeout=5,
+                check=False,
             )
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertEqual(MARKER.encode() in p.stdout, body)
@@ -442,6 +446,7 @@ class Utf8FramingTests(SafetyCase):
             input=ping(1) + b"\xff\n" + ping(2),
             capture_output=True,
             timeout=5,
+            check=False,
         )
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(p.stderr, b"")

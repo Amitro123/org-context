@@ -1,10 +1,16 @@
 import contextlib
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
-from org_context.cli import connect, scan, show, graph, main
+from pathlib import Path
+
+from org_context import (
+    DEPENDENCY_SCHEMA_VERSION,
+    GRAPH_SCHEMA_VERSION,
+    __version__,
+)
+from org_context.cli import connect, graph, main, scan, show
 
 
 class InventoryTests(unittest.TestCase):
@@ -138,6 +144,64 @@ class InventoryTests(unittest.TestCase):
         self.assertTrue(
             all(e["source"] in ids and e["target"] in ids for e in g["edges"])
         )
+
+    def test_scan_validates_roots_before_creating_db(self):
+        """M-02: scan /does-not-exist must not leave a schema-only sqlite file."""
+        db_path = self.root / "nodb.sqlite"
+        self.assertFalse(db_path.exists())
+        with self.assertRaises(SystemExit):
+            main(["--db", str(db_path), "scan", "/does-not-exist"])
+        self.assertFalse(db_path.exists())
+
+    def test_plugin_truncation_recorded(self):
+        """M-01: truncated plugin fields appear in omitted_declarations."""
+        (self.repo / ".claude-plugin").mkdir()
+        (self.repo / ".claude-plugin" / "plugin.json").write_text(
+            json.dumps(
+                {"name": "x" * 2000, "description": "d" * 2000, "version": "1.0"}
+            ),
+            encoding="utf-8",
+        )
+        result = scan(self.db, self.repo)
+        truncated = [
+            o
+            for o in result["coverage"]["omitted_declarations"]
+            if o["reason"] == "field_truncated"
+        ]
+        self.assertGreaterEqual(len(truncated), 2)
+
+    def test_version_constants_centralised(self):
+        """M-03: version constants are consistent and centralised."""
+        self.assertIsInstance(__version__, str)
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+")
+        self.assertIsInstance(GRAPH_SCHEMA_VERSION, str)
+        self.assertIsInstance(DEPENDENCY_SCHEMA_VERSION, int)
+        self.assertGreaterEqual(DEPENDENCY_SCHEMA_VERSION, 1)
+        self.write("requirements.txt", "requests\n")
+        scan(self.db, self.repo)
+        g = graph(self.db)
+        self.assertEqual(g["schema_version"], GRAPH_SCHEMA_VERSION)
+        result = show(self.db, "service")
+        self.assertEqual(
+            result["scan_coverage"]["dependency_schema_version"],
+            DEPENDENCY_SCHEMA_VERSION,
+        )
+
+    def test_plugin_names_truncation_recorded(self):
+        """M-01: truncated plugin_names list appears in omitted_declarations."""
+        (self.repo / ".claude-plugin").mkdir()
+        names = [{"name": f"p{i}"} for i in range(250)]
+        (self.repo / ".claude-plugin" / "plugin.json").write_text(
+            json.dumps({"name": "test", "plugins": names}),
+            encoding="utf-8",
+        )
+        result = scan(self.db, self.repo)
+        truncated = [
+            o
+            for o in result["coverage"]["omitted_declarations"]
+            if o["reason"] == "field_truncated"
+        ]
+        self.assertTrue(any(o["count"] == 50 for o in truncated))
 
 
 if __name__ == "__main__":

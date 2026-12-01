@@ -1,9 +1,10 @@
 """find_capabilities shows where a query matched, and cards keep the unindexed-path hint with a manifest."""
 
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
+
 from org_context import cli
 from org_context.capabilities import find_capabilities
 from org_context.inventory_context import Context

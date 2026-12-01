@@ -47,7 +47,7 @@ _DOCKERFILE = re.compile(
 _YAML = re.compile(_PATH + r"\.ya?ml(?![\w/-])")
 _COLLECTOR_PARTS = re.compile(
     r"(?:^|/)(?:collector|otel|otelcol)[A-Za-z0-9_.-]*(?:/|$)|(?:^|/)(?:otel|otelcol|collector)[A-Za-z0-9_.-]*\.ya?ml$",
-    re.I,
+    re.IGNORECASE,
 )
 
 

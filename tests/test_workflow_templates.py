@@ -1,18 +1,9 @@
 """Regression tests for Review Round 3 findings R1-R4."""
 
-import hashlib
 import json
-from pathlib import Path
-import sqlite3
-import subprocess
-import tempfile
 from unittest import TestCase
-from unittest.mock import patch
 
-from org_context import cli
-from org_context.inventory_context import Context
 from org_context.mcp_server import Session
-from org_context.reference import load_demo
 from org_context.workflow_refs import MAX_REFS, pipeline_metadata
 
 

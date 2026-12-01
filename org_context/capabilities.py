@@ -1,14 +1,14 @@
 """Optional bounded capability manifest parsing and read-only discovery."""
 
-from typing import Any
 import hashlib
 import json
-from pathlib import Path
 import re
+from typing import Any
+
 from . import coverage_hints, empty_results
+from .discovery import PROJECT_ID_PATTERN, PROJECT_ID_RE, SNAPSHOT_LIMITS, snapshot
 from .limits import MAX_OFFSET
 from .validation import CAP_ID, require_text, validate_relpath
-from .discovery import PROJECT_ID_PATTERN, PROJECT_ID_RE, SNAPSHOT_LIMITS, snapshot
 
 MANIFEST_FILENAME = "org-context.manifest.json"
 SCHEMA_VERSION = 1
@@ -366,7 +366,7 @@ def _explain_empty(context, scope, role, pid, total, offset):
 def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
     """Search declared capabilities within one consistent SQLite read snapshot."""
     if not isinstance(args, dict):
-        raise ValueError("arguments must be an object")
+        raise TypeError("arguments must be an object")
     allowed = {"query", "role", "project_id", "offset", "limit"}
     if "query" not in args or set(args) - allowed:
         raise ValueError(
@@ -533,11 +533,15 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         "has_more": has_more,
         "next_offset": offset + limit if has_more else None,
         "unknowns": [
-            "No match does not prove a capability does not exist outside scanned roots with "
-            "org-context.manifest.json or skill/agent frontmatter",
-            "An empty result is a coverage limit, not evidence that a capability, OpenTelemetry or "
-            "collector configuration, or infrastructure does not exist: configuration and IaC files "
-            "(collector YAML, Bicep, Dockerfiles) are not indexed",
+            (
+                "No match does not prove a capability does not exist outside scanned roots with "
+                "org-context.manifest.json or skill/agent frontmatter"
+            ),
+            (
+                "An empty result is a coverage limit, not evidence that a capability, OpenTelemetry or "
+                "collector configuration, or infrastructure does not exist: configuration and IaC files "
+                "(collector YAML, Bicep, Dockerfiles) are not indexed"
+            ),
         ],
         **(
             {"not_indexed_path_patterns_suggested": coverage_hints.suggestions()}

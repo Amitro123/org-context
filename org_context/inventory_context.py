@@ -1,14 +1,16 @@
 """Read-only MCP adapter for scanner databases and legacy synthetic references."""
 
 import json
-from pathlib import Path
 import re
-from typing import Any
 import sqlite3
+from pathlib import Path
+from typing import Any
+
+from . import DEPENDENCY_SCHEMA_VERSION, coverage_hints
+from .discovery import SNAPSHOT_LIMITS, snapshot
+from .discovery import call as discovery_call
 from .limits import MAX_OFFSET
-from .discovery import SNAPSHOT_LIMITS, call as discovery_call, snapshot
 from .reference import Context as ReferenceContext
-from . import coverage_hints
 
 EVIDENCE_KINDS = (
     "manifest",
@@ -80,9 +82,9 @@ class Context:
         self, tool: str, arguments: dict[str, Any], *, include_content: bool = False
     ) -> dict[str, Any]:
         if type(include_content) is not bool:
-            raise ValueError("include_content must be boolean")
+            raise TypeError("include_content must be boolean")
         if not isinstance(arguments, dict):
-            raise ValueError("arguments must be an object")
+            raise TypeError("arguments must be an object")
         if tool == "find_projects_using":
             return discovery_call(self, tool, arguments)
         if tool not in ("project_card", "get_reference_blueprint"):
@@ -146,7 +148,7 @@ class Context:
                             "checked": ["explicit synthetic fixture"],
                             "not_checked": ["live source state", "actual permissions"],
                         }
-                    return result
+                    return dict(result)
                 return {
                     **SNAPSHOT_LIMITS,
                     "status": "not_found",
@@ -203,7 +205,10 @@ class Context:
                     "unknowns": base["unknowns"]
                     + ["No reviewed blueprint linked to this scanned project"],
                 }
-            if base["coverage"].get("dependency_schema_version") != 1:
+            if (
+                base["coverage"].get("dependency_schema_version")
+                != DEPENDENCY_SCHEMA_VERSION
+            ):
                 base["unknowns"].append(
                     "Dependency-spec completeness is unverified for this legacy snapshot; rescan required"
                 )
