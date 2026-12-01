@@ -1,13 +1,14 @@
 """Synthetic-reference loader and bounded read-only context tools."""
 
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
-from .limits import MAX_REFERENCE_BYTES
-from pathlib import Path
 import re
 import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
+from .limits import MAX_REFERENCE_BYTES
 
 MAX_FIXTURE = 128_000
 ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
@@ -55,7 +56,7 @@ def load_demo(db_path, fixture_path):
                 "INSERT OR REPLACE INTO reference_projects VALUES(?,?,?,?)",
                 (
                     pid,
-                    datetime.now(timezone.utc).isoformat(),
+                    datetime.now(UTC).isoformat(),
                     hashlib.sha256(raw).hexdigest(),
                     json.dumps(doc["unknowns"]),
                 ),

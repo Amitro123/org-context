@@ -2,10 +2,10 @@
 
 import hashlib
 import json
-from pathlib import Path
 import sqlite3
 import subprocess
 import tempfile
+from pathlib import Path
 from unittest import TestCase
 
 from org_context import cli

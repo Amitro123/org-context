@@ -6,10 +6,11 @@ For every generated workflow the install commands the extractor finds must equal
 canonical rewrite of the commands PyYAML resolves, and decoy data (names, env, with) never leaks in.
 """
 
-from collections import Counter
 import os
 import random
 import unittest
+from collections import Counter
+
 from org_context.ci_installs import ci_install_declarations
 
 try:
@@ -51,11 +52,11 @@ class Gen:
 
     def pkg(self):
         self.n += 1
-        return "pkg%d" % self.n
+        return f"pkg{self.n}"
 
     def phantom(self):
         self.n += 1
-        return "phantom%d" % self.n
+        return f"phantom{self.n}"
 
     def command(self, ind):
         r, pad = self.r, " " * ind
@@ -77,17 +78,17 @@ class Gen:
             ]
         )
         a, b = self.pkg(), self.pkg()
-        key = " " * 6 + "run:"  # the key sits at column 6 for "    - run:"
+        " " * 6 + "run:"  # the key sits at column 6 for "    - run:"
         if kind == "plain":
-            return " pip install %s" % a
+            return f" pip install {a}"
         if kind == "dq":
-            return ' "pip install %s && npm i %s"' % (a, b)
+            return f' "pip install {a} && npm i {b}"'
         if kind == "sq":
-            return " 'pip install %s'" % a
+            return f" 'pip install {a}'"
         if kind == "plain_multi":
-            return " pip install\n%s  %s" % (pad, a)
+            return f" pip install\n{pad}  {a}"
         if kind in ("lit", "lit_strip"):
-            return " |%s\n%s  echo hi\n%s  pip install %s\n%s  npm i %s" % (
+            return " |{}\n{}  echo hi\n{}  pip install {}\n{}  npm i {}".format(
                 "-" if kind == "lit_strip" else "",
                 pad,
                 pad,
@@ -97,61 +98,41 @@ class Gen:
             )
         if kind in ("fold", "fold_strip", "fold_keep"):
             chomp = {"fold": "", "fold_strip": "-", "fold_keep": "+"}[kind]
-            return " >%s\n%s  pip install\n%s  %s\n%s\n%s  npm i %s" % (
-                chomp,
-                pad,
-                pad,
-                a,
-                pad,
-                pad,
-                b,
-            )
+            return f" >{chomp}\n{pad}  pip install\n{pad}  {a}\n{pad}\n{pad}  npm i {b}"
         if kind == "fold_ind":
-            return " >2\n%s    pip install %s\n%s    %s" % (pad, a, pad, self.phantom())
+            return f" >2\n{pad}    pip install {a}\n{pad}    {self.phantom()}"
         if kind == "lit_ind":
-            return " |2\n%s    pip install %s\n%s    %s" % (pad, a, pad, b)
+            return f" |2\n{pad}    pip install {a}\n{pad}    {b}"
         if kind == "fold_blank":
-            return " >-\n\n%s  pip install %s\n\n%s  npm i %s\n%s    indented %s" % (
-                pad,
-                a,
-                pad,
-                b,
-                pad,
-                self.phantom(),
-            )
-        return " pip install %s # trailing comment pip install %s" % (a, self.phantom())
+            return f" >-\n\n{pad}  pip install {a}\n\n{pad}  npm i {b}\n{pad}    indented {self.phantom()}"
+        return f" pip install {a} # trailing comment pip install {self.phantom()}"
 
     def props(self):
         """Node properties for a decoy value; anchors are unique, as YAML requires."""
         self.n += 1
-        return self.r.choice(["", "&a%d " % self.n, "!!str ", "&b%d !!str " % self.n])
+        return self.r.choice(["", f"&a{self.n} ", "!!str ", f"&b{self.n} !!str "])
 
     def decoys(self, ind, count):
         """Distinct decoy fields (one per YAML key), whose text must never become a command."""
         pad = " " * ind
         ph = self.phantom()
         options = [
-            '%sname: %s"An example\n%s%s  run: pip install %s\n%s  end"\n'
-            % (
+            '{}name: {}"An example\n{}{}  run: pip install {}\n{}  end"\n'.format(
                 pad,
                 self.props(),
                 pad,
-                "%s  filler\n" % pad * self.r.choice([0, 0, 0, 3, 499, 500, 501]),
+                f"{pad}  filler\n" * self.r.choice([0, 0, 0, 3, 499, 500, 501]),
                 ph,
                 pad,
             ),
-            '%swith:\n%s  run: pip install %s\n%s  k: "a\n%s    script: pip install %s\n%s    b"\n'
-            % (pad, pad, ph, pad, pad, self.phantom(), pad),
-            "%senv:\n%s  run: pip install %s\n" % (pad, pad, ph),
-            "%sif: ${{ always() }} # run: pip install %s\n" % (pad, ph),
-            '%sworking-directory: "x"\n' % pad,
+            f'{pad}with:\n{pad}  run: pip install {ph}\n{pad}  k: "a\n{pad}    script: pip install {self.phantom()}\n{pad}    b"\n',
+            f"{pad}env:\n{pad}  run: pip install {ph}\n",
+            f"{pad}if: ${{{{ always() }}}} # run: pip install {ph}\n",
+            f'{pad}working-directory: "x"\n',
         ]
         if self.r.random() < 0.5:
-            options[0] = "%sname: 'it''s\n%s  run: pip install %s\n%s  x'\n" % (
-                pad,
-                pad,
-                self.phantom(),
-                pad,
+            options[0] = (
+                f"{pad}name: 'it''s\n{pad}  run: pip install {self.phantom()}\n{pad}  x'\n"
             )
         return self.r.sample(options, count)
 
@@ -160,7 +141,7 @@ class Gen:
         dash = r.choice([4, 6])
         out = ["name: gen", "on: push"]
         if r.random() < 0.5:
-            out += ["env:", "  run: pip install %s" % self.phantom()]
+            out += ["env:", f"  run: pip install {self.phantom()}"]
         out += [
             "jobs:",
             "  t:",
@@ -195,12 +176,10 @@ class DifferentialTests(unittest.TestCase):
                 if isinstance(s.get("run"), str) and s["run"].strip()
             ]
             got = extract(text)
-            self.assertEqual(
-                got, extract(canonical(commands)), "seed %d\n%s" % (seed, text)
-            )
+            self.assertEqual(got, extract(canonical(commands)), f"seed {seed}\n{text}")
             self.assertFalse(
                 [g for g in got if g[1].startswith("phantom")],
-                "seed %d\n%s" % (seed, text),
+                f"seed {seed}\n{text}",
             )
 
 

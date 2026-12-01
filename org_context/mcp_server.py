@@ -5,23 +5,29 @@ import json
 import logging
 import sqlite3
 import sys
+
 from . import __version__
-from .inventory_context import Context, EVIDENCE_KINDS, CARD_PROJECT_ID_PATTERN
 from .capabilities import CAPABILITY_TOOL, find_capabilities
-from .evidence_pages import READ_TOOL, read_evidence, add_scan_root
 from .discovery import (
     DISCOVERY_TOOLS,
-    NAMES as DISCOVERY_NAMES,
     PAGING,
-    call as discovery_call,
     snapshot,
 )
+from .discovery import (
+    NAMES as DISCOVERY_NAMES,
+)
+from .discovery import (
+    call as discovery_call,
+)
+from .evidence_pages import READ_TOOL, add_scan_root, read_evidence
+from .inventory_context import CARD_PROJECT_ID_PATTERN, EVIDENCE_KINDS, Context
 
 log = logging.getLogger(
     "org_context.mcp"
 )  # stderr only: stdout is the protocol channel
 VERSION = "2025-03-26"
-from .limits import MAX_MCP_LINE as MAX_LINE, MAX_OFFSET, MAX_RESPONSE_CHARS
+from .limits import MAX_MCP_LINE as MAX_LINE
+from .limits import MAX_OFFSET, MAX_RESPONSE_CHARS
 
 HARD_LIMIT = 1_048_576
 PROJECT_SCHEMA = {
@@ -188,7 +194,7 @@ class Session:
             except (
                 Exception
             ) as exc:  # last resort: keep the server alive, but never silently
-                log.error("tool %s failed: %s", name, type(exc).__name__, exc_info=True)
+                log.exception("tool %s failed: %s", name, type(exc).__name__)
                 value = {
                     "content": [{"type": "text", "text": "Context read failed"}],
                     "isError": True,

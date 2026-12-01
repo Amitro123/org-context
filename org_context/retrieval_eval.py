@@ -3,12 +3,12 @@
 import argparse
 import hashlib
 import json
-from importlib import resources
 import logging
-from pathlib import Path
 import re
 import sqlite3
 import sys
+from importlib import resources
+from pathlib import Path
 from time import perf_counter
 from types import SimpleNamespace
 
@@ -88,7 +88,7 @@ def pointer(value, path):
                 raise ValueError("Invalid array index")
             value = value[int(token)]
         else:
-            raise ValueError("Pointer crosses a scalar")
+            raise TypeError("Pointer crosses a scalar")
     return value
 
 
@@ -150,8 +150,7 @@ def evaluate(context, doc, dispatch):
                     else ("PASS" if all(passed) else "FAIL")
                 )
                 result = {"id": c["id"], "status": status, "checks_passed": passed}
-            except Exception as exc:
-                # Never serialize tool arguments, returned source content or exception messages.
+            except Exception as exc:  # noqa: BLE001 - deliberate catch-all for eval runner resilience
                 result = {
                     "id": c["id"],
                     "status": "ERROR",

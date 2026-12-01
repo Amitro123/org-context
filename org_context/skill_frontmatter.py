@@ -10,6 +10,7 @@ import os
 import re
 import stat
 import unicodedata
+
 from .validation import CAP_ID, validate_relpath
 
 SKILL_PATTERNS = (

@@ -1,8 +1,8 @@
 """Regression tests for Review Round 4 findings (R2 follow-up and R5)."""
 
 import json
-from pathlib import Path
 import tempfile
+from pathlib import Path
 from unittest import TestCase
 
 from org_context import cli

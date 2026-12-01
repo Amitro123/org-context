@@ -10,3 +10,4 @@ dist/
 graph.json
 .env
 .env.*
+.coverage

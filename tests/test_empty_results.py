@@ -1,15 +1,16 @@
 """Empty discovery pages explain themselves: no sources in scope, no match in scope, or end of pages."""
 
 import json
-from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from pathlib import Path
+
 from org_context import cli, empty_results
 from org_context.capabilities import find_capabilities
 from org_context.discovery import call as discovery_call
 from org_context.inventory_context import Context
-from org_context.mcp_server import Session, TOOLS
+from org_context.mcp_server import Session
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = {
@@ -18,9 +19,9 @@ MANIFEST = {
     "role": "service",
     "capabilities": [
         {
-            "id": "cap-%d" % i,
-            "summary": "Handles billing %d" % i,
-            "responsibility": "Owns billing %d" % i,
+            "id": f"cap-{i}",
+            "summary": f"Handles billing {i}",
+            "responsibility": f"Owns billing {i}",
             "entrypoints": [{"path": "src.py"}],
             "references": [],
             "out_of_scope": [],

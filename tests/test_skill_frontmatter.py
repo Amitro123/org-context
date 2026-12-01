@@ -3,12 +3,13 @@
 import hashlib
 import json
 import os
-from pathlib import Path
 import sqlite3
 import tempfile
+from pathlib import Path
 from unittest import TestCase, mock
 
-from org_context import cli, skill_frontmatter as sf
+from org_context import cli
+from org_context import skill_frontmatter as sf
 from org_context.capabilities import find_capabilities
 from org_context.inventory_context import Context
 from org_context.mcp_server import Session

@@ -1,17 +1,11 @@
 """Regression cases for the follow-up review items; local fixtures only."""
 
 import json
-from pathlib import Path
-import sqlite3
 import tempfile
-import tomllib
-from types import SimpleNamespace
 import unittest
-from org_context import __version__, cli
-from org_context.discovery import call as discovery_call, snapshot
-from org_context.inventory_context import Context
-from org_context.mcp_server import Session
-from org_context.reference import load_demo
+from pathlib import Path
+
+from org_context import cli
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = """jobs:

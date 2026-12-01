@@ -1,11 +1,11 @@
 import hashlib
-import json
-from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
-from org_context.evidence_pages import read_evidence, add_scan_root
+
+from org_context.evidence_pages import add_scan_root, read_evidence
 
 
 class EvidencePagesTests(unittest.TestCase):

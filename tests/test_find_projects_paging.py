@@ -1,17 +1,16 @@
 """Regression cases for the follow-up review items; local fixtures only."""
 
 import json
-from pathlib import Path
 import sqlite3
 import tempfile
-import tomllib
-from types import SimpleNamespace
 import unittest
-from org_context import __version__, cli
-from org_context.discovery import call as discovery_call, snapshot
+from pathlib import Path
+from types import SimpleNamespace
+
+from org_context import cli
+from org_context.discovery import call as discovery_call
 from org_context.inventory_context import Context
 from org_context.mcp_server import Session
-from org_context.reference import load_demo
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = """jobs:
@@ -84,11 +83,11 @@ class FindProjectsPagingTests(unittest.TestCase):
             "CREATE TABLE projects(id TEXT,name TEXT,root TEXT,commit_sha TEXT,scanned_at TEXT); CREATE TABLE evidence(id TEXT,project_id TEXT,path TEXT,sha256 TEXT); CREATE TABLE dependencies(project_id TEXT,ecosystem TEXT,name TEXT,specification TEXT,scope TEXT,evidence_id TEXT);"
         )
         for i in range(60):
-            pid = "%064x" % i
+            pid = f"{i:064x}"
             eid = "%064x" % (1000 + i)
             db.execute(
                 "INSERT INTO projects VALUES(?,?,?,?,?)",
-                (pid, "p%d" % i, "/fixture/%d" % i, None, "2026-11-22"),
+                (pid, f"p{i}", f"/fixture/{i}", None, "2026-11-22"),
             )
             db.execute(
                 "INSERT INTO evidence VALUES(?,?,?,?)",

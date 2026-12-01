@@ -1,9 +1,9 @@
-import json
-from pathlib import Path
 import sqlite3
 import tempfile
-from types import SimpleNamespace
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
 from org_context.discovery import call
 
 

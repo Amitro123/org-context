@@ -3,11 +3,12 @@
 import hashlib
 import json
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
-from org_context import capabilities, cli
+
+from org_context import cli
 
 
 def manifest(entry="src/a.py", refs=()):
@@ -64,7 +65,7 @@ class Base(unittest.TestCase):
     def count(self, table):
         try:
             return self.db.execute("SELECT COUNT(*) FROM " + table).fetchone()[0]
-        except Exception:
+        except Exception:  # noqa: BLE001
             return 0
 
 
@@ -117,8 +118,8 @@ class ReferenceBudgetTests(Base):  # R7
     def test_references_count_against_the_scan_budget(self):
         refs = []
         for i in range(9):
-            refs.append("docs/r%d.md" % i)
-            self.write("docs/r%d.md" % i, b"x" * 250_000)
+            refs.append(f"docs/r{i}.md")
+            self.write(f"docs/r{i}.md", b"x" * 250_000)
         self.write("src/a.py", "x = 1\n")
         self.write_manifest(manifest(refs=refs))
         with self.assertRaisesRegex(ValueError, "budget"):
@@ -132,8 +133,8 @@ class ReferenceBudgetTests(Base):  # R7
         before = self.state()
         refs = []
         for i in range(9):
-            refs.append("docs/r%d.md" % i)
-            self.write("docs/r%d.md" % i, b"x" * 250_000)
+            refs.append(f"docs/r{i}.md")
+            self.write(f"docs/r{i}.md", b"x" * 250_000)
         self.write_manifest(manifest(refs=refs))
         with self.assertRaises(ValueError):
             cli.scan(self.db, self.repo)
@@ -247,8 +248,8 @@ class SharedReadTests(
             self.write(name, "#" + "x" * 239_999)
         extra = []
         for i in range(5):
-            extra.append("docs/e%d.md" % i)
-            self.write("docs/e%d.md" % i, b"x" * 250_000)
+            extra.append(f"docs/e{i}.md")
+            self.write(f"docs/e{i}.md", b"x" * 250_000)
         self.write_manifest(manifest(entry="src.py", refs=list(self.NAMES) + extra))
         with self.assertRaisesRegex(ValueError, "budget|Total"):
             cli.scan(self.db, self.repo)

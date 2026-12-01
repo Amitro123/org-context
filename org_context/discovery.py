@@ -1,8 +1,9 @@
 """Read-only discovery/comparison over declared inventory, not runtime topology."""
 
-from contextlib import contextmanager
 import re
+from contextlib import contextmanager
 from typing import Any
+
 from . import empty_results
 from .ci_installs import normalize
 from .limits import MAX_OFFSET

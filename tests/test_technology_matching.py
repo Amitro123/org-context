@@ -4,19 +4,15 @@ The fixture approximates a Python + Azure DevOps / GitHub Actions observability 
 synthetic files. Nothing here analyses collector, OpenTelemetry or infrastructure files.
 """
 
-from collections import Counter
-import json
-from pathlib import Path
-import subprocess
-import sys
 import tempfile
 import unittest
+from collections import Counter
+from pathlib import Path
+
 from org_context import cli
-from org_context.capabilities import find_capabilities
 from org_context.ci_installs import ci_install_declarations
-from org_context.inventory_context import Context, EVIDENCE_KINDS
-from org_context.mcp_server import Session
 from org_context.discovery import call as discovery_call
+from org_context.inventory_context import Context
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIREMENTS = "azure-monitor-ingestion==1.0.3\nPyYAML==6.0.1\nopenai==1.30.0\n"
@@ -39,7 +35,7 @@ def extract(text, flavor="github"):
 
 
 def steps(command):
-    return "jobs:\n  t:\n    steps:\n    - run: %s\n" % command
+    return f"jobs:\n  t:\n    steps:\n    - run: {command}\n"
 
 
 class Fixture(unittest.TestCase):

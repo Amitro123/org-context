@@ -1,10 +1,11 @@
 import contextlib
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
-from org_context.cli import connect, scan, show, graph, main
+from pathlib import Path
+
+from org_context.cli import connect, graph, main, scan, show
 
 
 class InventoryTests(unittest.TestCase):

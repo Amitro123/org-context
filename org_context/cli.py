@@ -1,23 +1,24 @@
 """Bounded local repository inventory; source content is untrusted data."""
 
 import argparse
-from collections import Counter
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import sqlite3
 import subprocess
 import tomllib
+from collections import Counter
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
-from .capabilities import MANIFEST_FILENAME, parse_capability_manifest
+
 from . import skill_frontmatter
-from .workflow_refs import pipeline_metadata
+from .capabilities import MANIFEST_FILENAME, parse_capability_manifest
+from .ci_installs import NPM_NAME, SPEC, ci_install_declarations, normalize
 from .coverage_hints import path_mentions
 from .discovery import dependency_where
-from .ci_installs import NPM_NAME, SPEC, ci_install_declarations, normalize
+from .workflow_refs import pipeline_metadata
 
 ALLOWED = (
     "README",
@@ -163,7 +164,7 @@ def _migrate_dependency_specs(db):
 def workflow_actions(text, notes):
     """Lexically list `uses:` values; unparsed values are counted, never stored."""
     actions = []
-    for match in re.finditer(r"^\s*-?\s*uses:[ \t]*(.*)$", text, re.M):
+    for match in re.finditer(r"^\s*-?\s*uses:[ \t]*(.*)$", text, re.MULTILINE):
         value = re.sub(r"\s+#.*$", "", match[1]).strip()
         quoted = re.fullmatch(r'(["\'])(.*)\1', value)
         if quoted:
@@ -217,7 +218,7 @@ def git_root_info(root):
             raw = raw[:-1]
         if raw == "":
             return {"git_root_relation": "repository_root", "git_relative_prefix": ""}
-        prefix = raw[:-1] if raw.endswith("/") else raw
+        prefix = raw.removesuffix("/")
         if (
             prefix
             and len(prefix) <= 256
@@ -490,7 +491,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             content = None
             kind = "manifest"
             method = "structured_parser"
-            if name.endswith("/plugin.json") or name.endswith("/marketplace.json"):
+            if name.endswith(("/plugin.json", "/marketplace.json")):
                 doc = json.loads(text)
                 if not isinstance(doc, dict):
                     raise SourceFormatError("plugin manifest must be an object")
@@ -664,7 +665,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
                 root.name,
                 str(root),
                 commit(root),
-                datetime.now(timezone.utc).isoformat(),
+                datetime.now(UTC).isoformat(),
             ),
         )
         db.executemany("INSERT INTO evidence VALUES(?,?,?,?,?,?,?)", records)

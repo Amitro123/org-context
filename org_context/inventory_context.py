@@ -1,14 +1,16 @@
 """Read-only MCP adapter for scanner databases and legacy synthetic references."""
 
 import json
-from pathlib import Path
 import re
-from typing import Any
 import sqlite3
-from .limits import MAX_OFFSET
-from .discovery import SNAPSHOT_LIMITS, call as discovery_call, snapshot
-from .reference import Context as ReferenceContext
+from pathlib import Path
+from typing import Any
+
 from . import coverage_hints
+from .discovery import SNAPSHOT_LIMITS, snapshot
+from .discovery import call as discovery_call
+from .limits import MAX_OFFSET
+from .reference import Context as ReferenceContext
 
 EVIDENCE_KINDS = (
     "manifest",
@@ -80,9 +82,9 @@ class Context:
         self, tool: str, arguments: dict[str, Any], *, include_content: bool = False
     ) -> dict[str, Any]:
         if type(include_content) is not bool:
-            raise ValueError("include_content must be boolean")
+            raise TypeError("include_content must be boolean")
         if not isinstance(arguments, dict):
-            raise ValueError("arguments must be an object")
+            raise TypeError("arguments must be an object")
         if tool == "find_projects_using":
             return discovery_call(self, tool, arguments)
         if tool not in ("project_card", "get_reference_blueprint"):

@@ -3,11 +3,11 @@
 import contextlib
 import io
 import json
-from pathlib import Path
-import sqlite3
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
+
 from org_context import cli, discovery
 from org_context.capabilities import find_capabilities
 from org_context.inventory_context import Context
