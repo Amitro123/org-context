@@ -148,7 +148,7 @@ class Context:
                             "checked": ["explicit synthetic fixture"],
                             "not_checked": ["live source state", "actual permissions"],
                         }
-                    return result
+                    return dict(result)
                 return {
                     **SNAPSHOT_LIMITS,
                     "status": "not_found",

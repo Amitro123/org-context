@@ -22,10 +22,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      # PyYAML is only the test-time oracle of tests/test_ci_yaml_differential.py, never a dependency.
-      - run: python -m pip install pyyaml mypy ruff==0.16.9
+      - run: python -m pip install '.[dev]'
       - run: python -m ruff format --check org_context tests
+      - run: python -m ruff check org_context tests
       - run: python -m mypy org_context --ignore-missing-imports
-      - run: python -m unittest discover -s tests -v
+      - run: python -m coverage run -m unittest discover -s tests -v
         env:
           ORG_CONTEXT_REQUIRE_ORACLE: "1"
+      - run: python -m coverage report --fail-under=95

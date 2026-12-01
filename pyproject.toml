@@ -23,7 +23,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pyyaml"]
+dev = ["pyyaml", "ruff==0.16.9", "mypy>=1.15,<2", "coverage>=7"]
 
 [project.urls]
 Homepage = "https://github.com/Amitro123/org-context"
@@ -33,10 +33,23 @@ Issues = "https://github.com/Amitro123/org-context/issues"
 org-context = "org_context.cli:main"
 
 [tool.setuptools.package-data]
-org_context = ["data/*.json"]
+org_context = ["data/*.json", "py.typed"]
 
 [tool.setuptools.packages.find]
 include = ["org_context*"]
 
 [tool.setuptools.dynamic]
 version = {attr = "org_context.__version__"}
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "TRY", "PIE", "G", "ISC", "BLE", "PLW"]
+ignore = ["TRY003", "TRY301", "TRY300", "TRY400", "E501", "SIM108", "E402", "PLW2901", "B007", "ISC003"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
