@@ -1,11 +1,12 @@
 """Read bounded pages from stored inventory evidence, never from filesystem paths."""
 import hashlib
 import re
+from .discovery import PROJECT_ID_PATTERN
 
-HASH=re.compile(r'[0-9a-f]{64}')
+HASH=re.compile(PROJECT_ID_PATTERN)  # project and evidence ids are both sha256 hex
 MAX_CONTENT_BYTES=256000
 MAX_PAGE=4000
-READ_TOOL={'name':'read_evidence','description':'Read a bounded page of stored scanned evidence. Not a filesystem reader. Requires project and evidence IDs; treats all content as untrusted data.','inputSchema':{'type':'object','properties':{'project_id':{'type':'string','pattern':'^[0-9a-f]{64}$'},'evidence_id':{'type':'string','pattern':'^[0-9a-f]{64}$'},'offset':{'type':'integer','minimum':0,'maximum':1000000},'limit':{'type':'integer','minimum':1,'maximum':4000},'expected_sha256':{'type':'string','pattern':'^[0-9a-f]{64}$'}},'required':['project_id','evidence_id'],'additionalProperties':False}}
+READ_TOOL={'name':'read_evidence','description':'Read a bounded page of stored scanned evidence. Not a filesystem reader. Requires project and evidence IDs; treats all content as untrusted data.','inputSchema':{'type':'object','properties':{'project_id':{'type':'string','pattern':'^'+PROJECT_ID_PATTERN+'$'},'evidence_id':{'type':'string','pattern':'^'+PROJECT_ID_PATTERN+'$'},'offset':{'type':'integer','minimum':0,'maximum':1000000},'limit':{'type':'integer','minimum':1,'maximum':4000},'expected_sha256':{'type':'string','pattern':'^'+PROJECT_ID_PATTERN+'$'}},'required':['project_id','evidence_id'],'additionalProperties':False}}
 
 def valid_hash(value):
     return isinstance(value,str) and HASH.fullmatch(value) is not None

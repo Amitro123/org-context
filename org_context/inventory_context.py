@@ -8,6 +8,8 @@ from .reference import Context as ReferenceContext
 from . import coverage_hints
 
 EVIDENCE_KINDS=('manifest','workflow','plugin_manifest','unverified_document','capability_manifest','skill_frontmatter')
+# project_card/get_reference_blueprint accept scanned (64-hex) and synthetic reference ids.
+CARD_PROJECT_ID_PATTERN=r'[A-Za-z0-9_-]{1,128}'
 CARD_ARGS={'project_id','evidence_offset','evidence_limit','evidence_kind','evidence_path'}
 
 def _parse_evidence_args(arguments):
@@ -49,7 +51,7 @@ class Context:
         if extra and 'project_id' in arguments:
             names=', '.join(sorted(n if re.fullmatch(r'[A-Za-z0-9_-]{1,64}',n) else '<invalid name>' for n in extra)[:10])
             raise ValueError('Unexpected properties: '+names+'. '+('get_reference_blueprint takes project_id only' if tool=='get_reference_blueprint' else 'project_card accepts: '+', '.join(sorted(CARD_ARGS))))
-        if 'project_id' not in arguments or set(arguments)-allowed or not isinstance(arguments['project_id'],str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}',arguments['project_id']):
+        if 'project_id' not in arguments or set(arguments)-allowed or not isinstance(arguments['project_id'],str) or not re.fullmatch(CARD_PROJECT_ID_PATTERN,arguments['project_id']):
             raise ValueError('Exactly a valid project_id is required' if tool=='get_reference_blueprint' else 'Valid project_id and optional evidence pagination/filter arguments only')
         pid=arguments['project_id']
         ev_offset,ev_limit,ev_kind,ev_path=_parse_evidence_args(arguments) if tool=='project_card' else (0,20,None,None)
