@@ -1,6 +1,7 @@
 """Read bounded pages from stored inventory evidence, never from filesystem paths."""
 import hashlib
 import re
+from typing import Any
 from .discovery import PROJECT_ID_PATTERN
 
 HASH=re.compile(PROJECT_ID_PATTERN)  # project and evidence ids are both sha256 hex
@@ -11,7 +12,7 @@ READ_TOOL={'name':'read_evidence','description':'Read a bounded page of stored s
 def valid_hash(value):
     return isinstance(value,str) and HASH.fullmatch(value) is not None
 
-def read_evidence(context,args):
+def read_evidence(context: Any,args: dict[str,Any]) -> dict[str,Any]:
     if not isinstance(args,dict) or set(args)-{'project_id','evidence_id','offset','limit','expected_sha256'} or not {'project_id','evidence_id'}<=set(args):
         raise ValueError('project_id/evidence_id required; only offset/limit/expected_sha256 optional')
     pid=args['project_id']; eid=args['evidence_id']; offset=args.get('offset',0); limit=args.get('limit',1500)

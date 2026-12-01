@@ -1,6 +1,7 @@
 """Read-only discovery/comparison over declared inventory, not runtime topology."""
 from contextlib import contextmanager
 import re
+from typing import Any
 from . import empty_results
 from .ci_installs import normalize
 
@@ -97,7 +98,7 @@ def paging(args,default_limit=20):
         raise ValueError('offset must be 0..100000 and limit 1..50')
     return offset,limit
 
-def call(context,name,args):
+def call(context: Any,name: str,args: dict[str,Any]) -> dict[str,Any]:
     if name not in NAMES or not isinstance(args,dict): raise ValueError('Invalid discovery call')
     allowed={'offset','limit'} if name=='list_projects' else ({'technology','ecosystem','offset','limit'} if name=='find_projects_using' else {'offset','limit','ecosystem','project_ids'})
     if set(args)-allowed: raise ValueError('Unexpected arguments')
@@ -138,15 +139,15 @@ def call(context,name,args):
             found={r[0] for r in context.db.execute('SELECT id FROM projects WHERE id IN ('+','.join('?' for _ in ids)+')',ids)}
             if found!=set(ids): raise ValueError('Unknown project ID in comparison; discover IDs using list_projects')
         groups=[dict(r) for r in context.db.execute('SELECT d.ecosystem,d.name,COUNT(DISTINCT d.project_id) AS project_count,COUNT(DISTINCT d.specification) AS specification_count'+joins+'WHERE '+condition+' GROUP BY d.ecosystem,d.name HAVING COUNT(DISTINCT d.project_id)>=2 ORDER BY d.ecosystem,d.name LIMIT ? OFFSET ?',params+[limit+1,offset])]
-        result=[]
+        shared: list[dict[str,Any]]=[]
         for group in groups[:limit]:
             rows=[dict(r) for r in context.db.execute('SELECT p.id AS project_id,p.name AS project_name,p.root AS scan_root,p.commit_sha,p.scanned_at,d.scope,d.specification,e.id AS evidence_id,e.path,e.sha256'+joins+'WHERE '+condition+' AND d.ecosystem=? AND d.name=? ORDER BY p.id,d.scope,e.id LIMIT 51',params+[group['ecosystem'],group['name']])]
-            result.append({**group,'has_different_specifications':group['specification_count']>1,'declarations':rows[:50],'declarations_truncated':len(rows)>50})
+            shared.append({**group,'has_different_specifications':group['specification_count']>1,'declarations':rows[:50],'declarations_truncated':len(rows)>50})
         # Root count and the empty-result explanation read the same snapshot as the groups.
         roots=context.db.execute('SELECT COUNT(*) FROM projects').fetchone()[0]
-        empty=None if result else _explain_shared_empty(context,eco,ids,offset,joins,condition,params,roots)
+        empty=None if shared else _explain_shared_empty(context,eco,ids,offset,joins,condition,params,roots)
     unknowns=['Coverage depends on imported scans; no runtime or repository deduplication is performed']
-    out={**DISCOVERY_LIMITS,'groups':result,'offset':offset,'has_more':len(groups)>limit,'next_offset':offset+limit if len(groups)>limit else None,'semantics':'At least two distinct scanned project IDs; duplicate declarations do not increase project_count. Specification differences are not installed versions or incompatibility.','unknowns':unknowns}
+    out={**DISCOVERY_LIMITS,'groups':shared,'offset':offset,'has_more':len(groups)>limit,'next_offset':offset+limit if len(groups)>limit else None,'semantics':'At least two distinct scanned project IDs; duplicate declarations do not increase project_count. Specification differences are not installed versions or incompatibility.','unknowns':unknowns}
     out['scanned_project_count']=roots
     if roots<2:
         out['single_scan_root']=True

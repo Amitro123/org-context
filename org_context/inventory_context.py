@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import re
+from typing import Any
 import sqlite3
 from .discovery import SNAPSHOT_LIMITS, call as discovery_call, snapshot
 from .reference import Context as ReferenceContext
@@ -41,7 +42,7 @@ class Context:
         self.db.close()
         if self.reference: self.reference.close()
 
-    def call(self,tool,arguments,*,include_content=False):
+    def call(self,tool: str,arguments: dict[str,Any],*,include_content: bool=False) -> dict[str,Any]:
         if type(include_content) is not bool: raise ValueError('include_content must be boolean')
         if not isinstance(arguments,dict): raise ValueError('arguments must be an object')
         if tool=='find_projects_using': return discovery_call(self,tool,arguments)

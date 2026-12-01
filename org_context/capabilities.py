@@ -1,9 +1,11 @@
 """Optional bounded capability manifest parsing and read-only discovery."""
+from typing import Any
 import hashlib
 import json
 from pathlib import Path
 import re
 from . import coverage_hints, empty_results
+from .validation import CAP_ID, require_text, validate_relpath
 from .discovery import PROJECT_ID_PATTERN, PROJECT_ID_RE, SNAPSHOT_LIMITS, snapshot
 
 MANIFEST_FILENAME = 'org-context.manifest.json'
@@ -12,7 +14,6 @@ MAX_CAPABILITIES = 32
 MAX_ENTRYPOINTS = 20
 MAX_REFERENCES = 20
 MAX_OUT_OF_SCOPE = 10
-_CAP_ID = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}$')
 _PROJECT_ID = PROJECT_ID_RE
 _ROOT_KEYS = {'schema_version', 'component', 'role', 'capabilities'}
 _CAP_KEYS = {'id', 'summary', 'responsibility', 'entrypoints', 'references', 'out_of_scope'}
@@ -48,28 +49,6 @@ CAPABILITY_TOOL = {
         'additionalProperties': False,
     },
 }
-
-
-def _require_text(value, label, max_len, error_cls):
-    if not isinstance(value, str):
-        raise error_cls(f'{label} must be text')
-    cleaned = value.strip()
-    if not cleaned or len(cleaned) > max_len or any(ord(ch) < 32 for ch in cleaned):
-        raise error_cls(f'{label} must be 1..{max_len} printable characters')
-    return cleaned
-
-
-def _validate_relpath(raw, label, error_cls):
-    # Path identity is exact: stripping would make ' code.py' observe a different file.
-    if isinstance(raw, str) and raw != raw.strip():
-        raise error_cls(f'{label} must not start or end with whitespace')
-    path_text = _require_text(raw, label, 256, error_cls)
-    if path_text.startswith(('/', '\\')) or '\\' in path_text or ':' in path_text:
-        raise error_cls(f'{label} must be a relative POSIX path inside the scan root')
-    parts = path_text.split('/')
-    if any(part in ('', '.', '..') for part in parts):
-        raise error_cls(f'{label} contains an unsafe path segment')
-    return path_text
 
 
 def _observe_local_path(root, rel_path, label, *, max_file_bytes, error_cls, budget=None):
@@ -127,8 +106,8 @@ def parse_capability_manifest(root, text, *, max_file_bytes=256000, error_cls=Va
     version = doc.get('schema_version')
     if type(version) is not int or version != SCHEMA_VERSION:
         raise error_cls('unsupported capability manifest schema_version')
-    component = _require_text(doc.get('component'), 'component', 128, error_cls)
-    role = _require_text(doc.get('role'), 'role', 64, error_cls)
+    component = require_text(doc.get('component'), 'component', 128, error_cls)
+    role = require_text(doc.get('role'), 'role', 64, error_cls)
     raw_caps = doc.get('capabilities')
     if not isinstance(raw_caps, list) or not 1 <= len(raw_caps) <= MAX_CAPABILITIES:
         raise error_cls(f'capabilities must be a list of 1..{MAX_CAPABILITIES} items')
@@ -140,14 +119,14 @@ def parse_capability_manifest(root, text, *, max_file_bytes=256000, error_cls=Va
             raise error_cls('capability entry must be an object')
         if set(item) - _CAP_KEYS:
             raise error_cls('capability entry contains unsupported fields')
-        cap_id = _require_text(item.get('id'), 'capability.id', 64, error_cls)
-        if not _CAP_ID.fullmatch(cap_id):
+        cap_id = require_text(item.get('id'), 'capability.id', 64, error_cls)
+        if not CAP_ID.fullmatch(cap_id):
             raise error_cls('capability.id must match lowercase slug syntax')
         if cap_id in seen_ids:
             raise error_cls('duplicate capability.id in manifest')
         seen_ids.add(cap_id)
-        summary = _require_text(item.get('summary'), 'capability.summary', 240, error_cls)
-        responsibility = _require_text(item.get('responsibility'), 'capability.responsibility', 400, error_cls)
+        summary = require_text(item.get('summary'), 'capability.summary', 240, error_cls)
+        responsibility = require_text(item.get('responsibility'), 'capability.responsibility', 400, error_cls)
 
         raw_eps = item.get('entrypoints')
         if not isinstance(raw_eps, list) or not 1 <= len(raw_eps) <= MAX_ENTRYPOINTS:
@@ -156,14 +135,14 @@ def parse_capability_manifest(root, text, *, max_file_bytes=256000, error_cls=Va
         for ep in raw_eps:
             if not isinstance(ep, dict) or set(ep) - _ENTRY_KEYS or 'path' not in ep:
                 raise error_cls('entrypoint must be an object with path and optional symbol')
-            rel_path = _validate_relpath(ep['path'], 'entrypoint.path', error_cls)
+            rel_path = validate_relpath(ep['path'], 'entrypoint.path', error_cls)
             path_status, file_sha = _observe_local_path(
                 root, rel_path, 'entrypoint.path', max_file_bytes=max_file_bytes, error_cls=error_cls, budget=budget
             )
             symbol = None
             symbol_status = None
             if 'symbol' in ep and ep['symbol'] is not None:
-                symbol = _require_text(ep['symbol'], 'entrypoint.symbol', 128, error_cls)
+                symbol = require_text(ep['symbol'], 'entrypoint.symbol', 128, error_cls)
                 symbol_status = 'declared_only_not_resolved'
             entrypoints.append({
                 'path': rel_path,
@@ -178,7 +157,7 @@ def parse_capability_manifest(root, text, *, max_file_bytes=256000, error_cls=Va
             raise error_cls(f'capability.references must be a list of 0..{MAX_REFERENCES} items')
         references = []
         for ref_raw in raw_refs:
-            rel_path = _validate_relpath(ref_raw, 'reference path', error_cls)
+            rel_path = validate_relpath(ref_raw, 'reference path', error_cls)
             path_status, file_sha = _observe_local_path(
                 root, rel_path, 'reference path', max_file_bytes=max_file_bytes, error_cls=error_cls, budget=budget
             )
@@ -191,7 +170,7 @@ def parse_capability_manifest(root, text, *, max_file_bytes=256000, error_cls=Va
         raw_oos = item.get('out_of_scope', [])
         if not isinstance(raw_oos, list) or len(raw_oos) > MAX_OUT_OF_SCOPE:
             raise error_cls(f'capability.out_of_scope must be a list of 0..{MAX_OUT_OF_SCOPE} items')
-        out_of_scope = [_require_text(entry, 'out_of_scope item', 200, error_cls) for entry in raw_oos]
+        out_of_scope = [require_text(entry, 'out_of_scope item', 200, error_cls) for entry in raw_oos]
 
         payload = {
             'entrypoints': entrypoints,
@@ -291,7 +270,7 @@ def _explain_empty(context, scope, role, pid, total, offset):
         empty_results.END_OF_PAGES, 'find_capabilities', scope, sources, total_matches=total)
 
 
-def find_capabilities(context, args):
+def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
     """Search declared capabilities within one consistent SQLite read snapshot."""
     if not isinstance(args, dict):
         raise ValueError('arguments must be an object')

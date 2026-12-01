@@ -9,6 +9,9 @@ description = "Local evidence-backed repository inventory"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+dev = ["pyyaml"]
+
 [project.scripts]
 org-context = "org_context.cli:main"
 

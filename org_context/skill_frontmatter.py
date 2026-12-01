@@ -9,7 +9,7 @@ import os
 import re
 import stat
 import unicodedata
-from .capabilities import _CAP_ID, _validate_relpath
+from .validation import CAP_ID, validate_relpath
 
 SKILL_PATTERNS = (('skills/*/SKILL.md', 'skill'),
                   ('plugins/*/skills/*/SKILL.md', 'skill'),
@@ -229,7 +229,7 @@ def parse_frontmatter(data):
     name = _WS.sub(' ', values.get('name', '')).strip()
     if not name:
         raise FrontmatterError('missing_name')
-    if not _CAP_ID.fullmatch(name):
+    if not CAP_ID.fullmatch(name):
         raise FrontmatterError('invalid_name')
     description = _normalize(values.get('description', ''))
     if not description:
@@ -303,7 +303,7 @@ def collect_skill_declarations(root, taken_ids, is_safe):
                 raise FrontmatterError('file_limit')
             try:
                 rel.encode('utf-8')
-                _validate_relpath(rel, 'skill path', _PathError)
+                validate_relpath(rel, 'skill path', _PathError)
                 if any(unicodedata.category(c) in _REJECTED_CATEGORIES for c in rel):
                     raise _PathError('invalid_path')
             except (_PathError, UnicodeEncodeError):
