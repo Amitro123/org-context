@@ -274,4 +274,4 @@ Four versions are independent; none implies another.
 
 Shared numeric caps live in `org_context/limits.py`.
 
-Owner must choose a license before external reuse; no license grant is included.
+Licensed under the MIT License; see `LICENSE`.
