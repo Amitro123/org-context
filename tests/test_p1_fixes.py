@@ -86,7 +86,8 @@ class CliBoundTests(Base):
         (self.repo / 'requirements.txt').write_text('Fast_API\n')
         db = cli.connect(self.path); cli.scan(db, self.repo); db.close()
         cli_rows = json.loads(self.run_cli('search', '--technology', 'fast.api')[1])
-        mcp = mcp_server.discovery_call(Context(str(self.path)), 'find_projects_using', {'technology': 'fast.api'})
+        ctx = Context(str(self.path)); self.addCleanup(ctx.close)  # Windows cannot delete an open database
+        mcp = mcp_server.discovery_call(ctx, 'find_projects_using', {'technology': 'fast.api'})
         self.assertEqual(len(cli_rows), len(mcp['results']))
         self.assertEqual(len(cli_rows), 1)
 
