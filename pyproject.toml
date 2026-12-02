@@ -50,6 +50,8 @@ ignore = ["TRY003", "TRY301", "TRY300", "TRY400", "E501", "SIM108", "E402", "PLW
 
 [tool.mypy]
 python_version = "3.11"
+check_untyped_defs = true
+warn_redundant_casts = true
 warn_return_any = true
 warn_unused_configs = true
 ignore_missing_imports = true

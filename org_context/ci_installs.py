@@ -7,6 +7,7 @@ counted by reason; no text from the file is ever recorded in the counts.
 """
 
 import re
+from typing import Any
 
 from .limits import MAX_CI_LINE as MAX_LINE
 from .text_utils import BLOCK_SCALAR as _BLOCK_SCALAR
@@ -307,7 +308,8 @@ _PROPERTIES = re.compile(r"(?:[&!][^\s]+(?:\s+|$))+")
 
 def _without_properties(text):
     """Drop YAML node properties (`&anchor`, `!tag`, `!!str`) before a value's own text."""
-    return text[_PROPERTIES.match(text).end() :] if _PROPERTIES.match(text) else text
+    match = _PROPERTIES.match(text)
+    return text[match.end() :] if match else text
 
 
 def _consume_block(lines, i, parent_col):
@@ -332,7 +334,9 @@ def _block_lines(header, body, parent_col):
 def _script_bodies(text, flavor, notes):
     """Yield lists of shell lines for each step command field, tracking the YAML context."""
     lines = text.splitlines()
-    stack = []  # (column, token): 'I' for a sequence item, 'K:<key>' for a mapping key
+    stack: list[
+        Any
+    ] = []  # (column, token): 'I' for a sequence item, 'K:<key>' for a mapping key
     i = 0
     while i < len(lines):
         line = lines[i]
@@ -625,7 +629,8 @@ def _segment_packages(segment, notes):
 
 def ci_install_declarations(text, flavor, scope, notes):
     """Return (ecosystem, name, specification, scope) rows for static CI installs."""
-    result, distinct = [], set()
+    result: list[Any] = []
+    distinct: set[Any] = set()
     for body in _script_bodies(text, flavor, notes):
         for line in _logical_lines(body):
             if len(line) > MAX_LINE:

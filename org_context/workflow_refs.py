@@ -1,6 +1,7 @@
 """Bounded lexical metadata from conventional, local CI filenames."""
 
 import re
+from typing import Any
 
 MAX_REFS = 20
 SEMANTICS = (
@@ -85,11 +86,11 @@ def _is_supported_template_context(item, chain):
 
 def pipeline_metadata(text):
     """Report only constrained references; never scripts, values, or unmatched lines."""
-    refs = []
+    refs: list[Any] = []
     seen = set()
     omitted = 0
     block_indent = None
-    parents = []
+    parents: list[Any] = []
     repository = None
 
     def emit(ref):

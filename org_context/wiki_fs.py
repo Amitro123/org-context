@@ -1,27 +1,18 @@
 """Bounded filesystem access for the project wiki: load pages, hash anchors, write generated files.
 
-Reads stay inside the scan root's real path and never follow symlinks. The only writes are
-``.org-context/wiki/index.md`` and ``.org-context/graph.json`` from ``build``.
+Every read and write goes through ``safe_io``: paths are opened component by component without
+following symlinks, so a check cannot be raced by swapping a path in between. Writes happen only
+under ``.org-context/``.
 """
 
 import hashlib
 import os
-import stat
 from pathlib import Path
+from typing import Any
 
+from . import safe_io
 from . import wiki_format as wf
 from .validation import validate_relpath
-
-_CHUNK = 65_536
-
-
-def _no_symlinks(root, relative):
-    current = root
-    for part in Path(relative).parts:
-        current = current / part
-        if current.is_symlink():
-            return False
-    return True
 
 
 def resolve_root(supplied):
@@ -34,21 +25,19 @@ def resolve_root(supplied):
     return root
 
 
-def _read_small(path, limit):
-    """Read a regular, non-symlink file up to limit+1 bytes, or return None."""
+def _read_small(root, relative, limit):
+    """Read up to limit+1 bytes of a regular file. Returns (bytes or None, reason or None)."""
     try:
-        info = os.lstat(path)
+        return safe_io.read_bytes(root, relative, limit), None
+    except safe_io.UnsafePath as exc:
+        return None, exc.reason
     except OSError:
-        return None
-    if not stat.S_ISREG(info.st_mode):
-        return None
-    with open(path, "rb") as handle:
-        return handle.read(limit + 1)
+        return None, "unreadable"
 
 
 def load(root):
     """Collect wiki files. Returns {"exists", "pages": [(id, bytes)], "log", "index", "graph", "issues"}."""
-    snapshot = {
+    snapshot: dict[str, Any] = {
         "exists": False,
         "pages": [],
         "log": None,
@@ -67,10 +56,9 @@ def load(root):
             return snapshot
     snapshot["exists"] = True
     wiki = root / wf.WIKI_DIR
-    snapshot["log"] = _read_small(wiki / "log.md", wf.MAX_LOG_BYTES)
-    snapshot["index"] = _read_small(wiki / "index.md", 2_000_000)
-    if not (root / wf.GRAPH_FILE).is_symlink():
-        snapshot["graph"] = _read_small(root / wf.GRAPH_FILE, 16_000_000)
+    snapshot["log"] = _read_small(root, wf.LOG_FILE, wf.MAX_LOG_BYTES)[0]
+    snapshot["index"] = _read_small(root, wf.INDEX_FILE, 2_000_000)[0]
+    snapshot["graph"] = _read_small(root, wf.GRAPH_FILE, 16_000_000)[0]
     found = []
     for entry in sorted(os.scandir(wiki), key=lambda e: e.name):
         if entry.name in ("index.md", "log.md"):
@@ -116,7 +104,7 @@ def load(root):
                     )
                 )
                 continue
-            found.append((pid, item.path))
+            found.append((pid, f"{wf.WIKI_DIR}/{relative}"))
     if len(found) > wf.MAX_PAGES:
         snapshot["issues"].append(
             wf.issue(
@@ -126,10 +114,16 @@ def load(root):
             )
         )
         found = found[: wf.MAX_PAGES]
-    for pid, path in found:
-        raw = _read_small(path, wf.MAX_PAGE_BYTES)
+    for pid, relative in found:
+        raw, reason = _read_small(root, relative, wf.MAX_PAGE_BYTES)
         if raw is None:
-            snapshot["issues"].append(wf.issue("L1", pid, "page could not be read"))
+            snapshot["issues"].append(
+                wf.issue(
+                    "L1",
+                    pid,
+                    f"page could not be read ({str(reason).replace('_', ' ')})",
+                )
+            )
             continue
         snapshot["pages"].append((pid, raw))
     return snapshot
@@ -149,8 +143,9 @@ class Hasher:
         self.max_bytes = max_bytes
         self.max_files = max_files
         self.remaining = max_total
-        self.cache = {}
-        self.line_cache = {}
+        self.cache: dict[str, tuple[str, str | None, int]] = {}
+        self.content: dict[str, bytes] = {}
+        self.line_cache: dict[str, list[bytes]] = {}
 
     def __call__(self, relative):
         if relative not in self.cache:
@@ -162,11 +157,8 @@ class Hasher:
         if relative not in self.line_cache:
             if self(relative)[0] != "ok":
                 return []
-            try:
-                with open(self.root / relative, "rb") as handle:
-                    data = handle.read(self.max_bytes + 1)
-            except OSError:
-                return []
+            # The bytes that were hashed, not a second read that could see a different file.
+            data = self.content[relative]
             self.line_cache[relative] = [
                 line[:-1] if line.endswith(b"\r") else line
                 for line in data.split(b"\n")
@@ -176,34 +168,29 @@ class Hasher:
         return self.line_cache[relative]
 
     def _hash(self, relative):
-        path = self.root / relative
-        if not _no_symlinks(self.root, relative):
-            return "symlink", None, 0
         try:
-            info = os.lstat(path)
-        except OSError:
-            return "missing", None, 0
-        if not stat.S_ISREG(info.st_mode):
-            return "missing", None, 0
-        if info.st_size > self.max_bytes:
-            return "too_large", None, 0
-        if len(self.cache) >= self.max_files or info.st_size > self.remaining:
-            return "budget_exceeded", None, 0
-        self.remaining -= info.st_size
-        digest = hashlib.sha256()
-        lines = 0
-        last = b""
-        try:
-            with open(path, "rb") as handle:
-                while chunk := handle.read(_CHUNK):
-                    digest.update(chunk)
-                    lines += chunk.count(b"\n")
-                    last = chunk
+            fd, info = safe_io.open_regular(self.root, relative)
+        except safe_io.UnsafePath as exc:
+            return ("symlink" if exc.reason == "symlink" else "missing"), None, 0
         except OSError:
             return "unreadable", None, 0
-        if last and not last.endswith(b"\n"):
-            lines += 1
-        return "ok", digest.hexdigest(), lines
+        try:
+            if info.st_size > self.max_bytes:
+                return "too_large", None, 0
+            if len(self.cache) >= self.max_files or info.st_size > self.remaining:
+                return "budget_exceeded", None, 0
+            try:
+                data = safe_io._read_fd(fd, self.max_bytes + 1)
+            except OSError:
+                return "unreadable", None, 0
+        finally:
+            os.close(fd)
+        if len(data) > self.max_bytes:
+            return "too_large", None, 0
+        self.remaining -= len(data)
+        self.content[relative] = data
+        lines = data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
+        return "ok", hashlib.sha256(data).hexdigest(), lines
 
 
 def anchor(root, relative, lines=None):
@@ -244,15 +231,13 @@ def lint(root):
 
 
 def _write(root, relative, text):
-    target = root / relative
-    if not _no_symlinks(root, relative):
+    try:
+        safe_io.write_text_atomic(root, relative, text)
+    except safe_io.UnsafePath as exc:
         raise ValueError(
-            relative + " (or a parent directory) is a symlink; refusing to write"
-        )
-    temporary = target.with_name(target.name + ".tmp")
-    with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
-    os.replace(temporary, target)
+            f"{relative} (or a parent directory) is a {exc.reason.replace('_', ' ')}; "
+            "refusing to write"
+        ) from None
 
 
 def build(root):

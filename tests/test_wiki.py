@@ -583,7 +583,7 @@ class LintTests(WikiRepo):
         )
         log = self.root / ".org-context/wiki/log.md"
         self.set_page(page())
-        log.write_text(log.read_text() + "\u200b\n")
+        log.write_text(log.read_text(encoding="utf-8") + "\u200b\n", encoding="utf-8")
         self.assertIn("L12", self.rules())
 
     def test_build_is_deterministic_and_lists_pages(self):
@@ -728,41 +728,46 @@ class AnchorTests(WikiRepo):
         self.assertEqual(issues[0]["rule"], "L3")
 
     def test_unreadable_page_and_page_limit(self):
+        from unittest import mock
+
         original = wiki_fs._read_small
 
-        def fail(path, limit):
-            if str(path).endswith("record-batching.md"):
-                return None
-            return original(path, limit)
+        def fail(root, relative, limit):
+            if relative.endswith("record-batching.md"):
+                return None, "symlink"
+            return original(root, relative, limit)
 
-        wiki_fs._read_small = fail
-        try:
-            self.assertIn("could not be read", json.dumps(self.lint()["errors"]))
-        finally:
-            wiki_fs._read_small = original
-        old = wiki_format.MAX_PAGES
-        wiki_format.MAX_PAGES = 0
-        try:
+        with mock.patch.object(wiki_fs, "_read_small", fail):
+            errors = json.dumps(self.lint()["errors"])
+        self.assertIn("page could not be read (symlink)", errors)
+        with mock.patch.object(wiki_format, "MAX_PAGES", 0):
             self.assertIn("more than 0 pages", json.dumps(self.lint()["errors"]))
-        finally:
-            wiki_format.MAX_PAGES = old
+        with mock.patch.object(
+            wiki_fs.safe_io, "read_bytes", side_effect=PermissionError
+        ):
+            self.assertEqual(
+                wiki_fs._read_small(self.root, "src/batch.py", 10), (None, "unreadable")
+            )
 
     def test_unreadable_anchor(self):
-        original = open
+        from unittest import mock
 
-        def broken(path, *a, **k):
-            if str(path).endswith("upload.py"):
-                raise OSError("denied")
-            return original(path, *a, **k)
-
-        hasher = wiki_fs.Hasher(self.root)
-        import builtins
-
-        builtins.open = broken
-        try:
-            self.assertEqual(hasher("src/upload.py")[0], "unreadable")
-        finally:
-            builtins.open = original
+        with mock.patch.object(
+            wiki_fs.safe_io, "open_regular", side_effect=PermissionError
+        ):
+            self.assertEqual(
+                wiki_fs.Hasher(self.root)("src/upload.py")[0], "unreadable"
+            )
+        with mock.patch.object(wiki_fs.safe_io, "_read_fd", side_effect=OSError):
+            self.assertEqual(
+                wiki_fs.Hasher(self.root)("src/upload.py")[0], "unreadable"
+            )
+        grew = SOURCE.encode() * 3
+        with mock.patch.object(wiki_fs.safe_io, "_read_fd", return_value=grew):
+            self.assertEqual(
+                wiki_fs.Hasher(self.root, max_bytes=len(SOURCE))("src/batch.py")[0],
+                "too_large",
+            )
 
 
 class SnippetRelocationTests(WikiRepo):

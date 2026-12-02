@@ -24,15 +24,19 @@ flowchart LR
         B --> B2["CI refs<br/>(GitHub Actions & Azure Pipelines)"]
         B --> B3["Capabilities (opt-in)<br/>(org-context.manifest.json)"]
         B --> B4["Git & docs metadata<br/>(HEAD, git_root_relation, SHA256)"]
+        B --> B5["Project wiki (if present)<br/>(.org-context/wiki: claim-anchored pages,<br/>freshness checked against files)"]
     end
-    B1 & B2 & B3 & B4 --> C[("Local SQLite snapshot<br/>(projects, evidence, dependencies,<br/>capabilities, scan_coverage)")]
+    B1 & B2 & B3 & B4 & B5 --> C[("Local SQLite snapshot<br/>(projects, evidence, dependencies,<br/>capabilities, scan_coverage, wiki_*)")]
     C --> D["Read-only stdio MCP server<br/>(org_context.mcp_server)"]
     subgraph MCP["6 default metadata-only tools (+ opt-in read_evidence)"]
         D --> T1["list_projects / project_card<br/>(single-snapshot, paged evidence)"]
         D --> T2["find_projects_using / shared_dependencies"]
         D --> T3["find_capabilities / get_reference_blueprint"]
+        D -.->|"--wiki"| T4["search_wiki / get_wiki_page<br/>(trust, read_next, reuse_steps)"]
     end
-    T1 & T2 & T3 --> E["Coding agent<br/>(Cursor / Claude / IDE)<br/>+ optional discovery skill"]
+    T1 & T2 & T3 & T4 --> E["Coding agent<br/>(Cursor / Claude / IDE)<br/>+ discovery & wiki skills"]
+    E -.->|"writes pages after mapping;<br/>wiki fix (hooks) keeps them current"| W[".org-context/wiki<br/>in each project"]
+    W -.-> A
 ```
 
 ## Implemented local pilot
@@ -127,6 +131,24 @@ agent in another project can find a blueprint, see what to read, what to reuse a
 unknown, and check how far to trust it. See [project wiki layer](docs/WIKI_LAYER.md) and the
 `org-context-wiki` skill. This repository's own wiki is in
 [`.org-context/wiki`](.org-context/wiki/index.md).
+
+```mermaid
+flowchart LR
+    subgraph P1["Project A (author)"]
+        M["Agent maps the project"] --> PG["Writes pages:<br/>claims = path + lines"]
+        PG --> FX["wiki fix<br/>(SessionStart & pre-commit hooks)"]
+        FX -->|"seals hashes, follows moved code,<br/>log, index, graph"| WK[(".org-context/wiki<br/>+ graph.json")]
+        FX -->|"code under a claim changed"| RV["review item<br/>re-read, then --confirm"]
+        RV --> FX
+    end
+    WK --> SC["scan: freshness per claim<br/>(current / stale / missing)"]
+    SC --> DB[("SQLite wiki_* tables")]
+    DB --> MCP["MCP --wiki<br/>search_wiki / get_wiki_page"]
+    subgraph P2["Project B (consumer)"]
+        MCP --> C1["Agent reads read_next files,<br/>follows reuse_steps, resolves Unknowns"]
+        C1 --> C2["Builds the capability,<br/>writes its own page linking back"]
+    end
+```
 
 ## Extraction and coverage
 

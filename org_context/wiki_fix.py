@@ -144,7 +144,8 @@ def _fix_anchor(anchor, hasher, confirm):
 
 
 def _confirm_targets(confirm):
-    targets, errors = {}, []
+    targets: dict[str, set[str]] = {}
+    errors: list[str] = []
     for item in confirm:
         page, sep, claim = item.partition("#")
         if (
@@ -193,7 +194,8 @@ def fix(root, *, head="unknown", confirm=(), now=None):
                 meta[key] = value
                 changes.append(f"filled {key}")
         moved = confirmed = False
-        for claim in meta.get("claims") if isinstance(meta.get("claims"), list) else []:
+        claims = meta.get("claims")
+        for claim in claims if isinstance(claims, list) else []:
             if not isinstance(claim, dict) or not isinstance(
                 claim.get("anchors"), list
             ):

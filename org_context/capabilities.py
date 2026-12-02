@@ -5,7 +5,7 @@ import json
 import re
 from typing import Any
 
-from . import coverage_hints, empty_results
+from . import coverage_hints, empty_results, safe_io
 from .discovery import PROJECT_ID_PATTERN, PROJECT_ID_RE, SNAPSHOT_LIMITS, snapshot
 from .limits import MAX_OFFSET
 from .validation import CAP_ID, require_text, validate_relpath
@@ -75,10 +75,6 @@ def _observe_local_path(
         raise error_cls(f"{label} cannot be resolved") from exc
     if not resolved.is_relative_to(root):
         raise error_cls(f"{label} escapes the scan root")
-    if not target.exists():
-        return "missing_file", None
-    if not target.is_file():
-        return "not_a_file", None
     # A file is read once per scan (shared with the main scanner) and its bytes are charged once.
     seen = budget["seen"] if budget is not None else {}
     if rel_path in seen:
@@ -86,8 +82,12 @@ def _observe_local_path(
     if budget is not None and rel_path in budget["reads"]:
         raw = budget["reads"][rel_path]
     else:
-        with target.open("rb") as handle:
-            raw = handle.read(max_file_bytes + 1)
+        try:
+            raw = safe_io.read_bytes(root, rel_path, max_file_bytes)
+        except safe_io.UnsafePath as exc:
+            if exc.reason in ("symlink", "changed"):
+                raise error_cls(f"{label} traverses a symlink") from None
+            return ("missing_file" if exc.reason == "missing" else "not_a_file"), None
         if budget is not None:
             budget["reads"][rel_path] = raw
     if budget is not None and rel_path not in budget["charged"]:
@@ -96,7 +96,7 @@ def _observe_local_path(
         if budget["used"] > budget["limit"]:
             raise error_cls("manifest references exceed the scan size budget")
     if len(raw) > max_file_bytes:
-        result = ("observed_local_file_over_size_limit", None)
+        result: tuple[str, str | None] = ("observed_local_file_over_size_limit", None)
     else:
         result = ("observed_local_file", hashlib.sha256(raw).hexdigest())
     seen[rel_path] = result

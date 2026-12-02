@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Agent-maintained project wiki in `.org-context/`: claim-anchored pages, `log.md`,
+  generated `index.md` and `graph.json`; see `docs/WIKI_LAYER.md`
+- `org-context wiki fix|lint|anchor|build`; `fix` does all the bookkeeping and returns only
+  authoring errors and review items (`--confirm`, `--format text`, `--stage`)
+- Scan ingestion of wiki pages with per-claim freshness and snippet-based relocation
+- Opt-in MCP tools behind `--wiki`: `search_wiki`, `get_wiki_page`; wiki blueprints in
+  `get_reference_blueprint`
+- `org-context-wiki` skill, SessionStart hook and `.githooks/pre-commit`; `wiki lint` in CI
 - Structurally fenced untrusted evidence content (H-01)
 - Seeded fuzz/property tests for parser internals (H-02)
 - `ruff check` and coverage enforcement in CI (H-03)
@@ -16,6 +24,12 @@ All notable changes to this project will be documented in this file.
 - Community files: SECURITY.md, CONTRIBUTING.md, CHANGELOG.md, dependabot.yml, CODEOWNERS
 
 ### Changed
+- mypy runs with `check_untyped_defs`; annotations added across the package (review F-1)
+- All reads and writes of repository files go through `safe_io`: each path component is opened
+  relative to its parent's descriptor with `O_NOFOLLOW`, and the kind is checked with `fstat` on
+  the opened descriptor; platforms without `dir_fd` verify file identity after opening (review F-2)
+- JSON-RPC batch responses are capped at 1,000,000 characters in total; requests past the cap
+  get per-request errors and are not executed (review F-3)
 - Consolidated `MAX_BYTES` / `MAX_CONTENT_BYTES` into `limits.py` (M-04)
 - Pinned ruff and mypy in dev extras (L-06)
 - Import ordering and shared text_utils module (L-04)

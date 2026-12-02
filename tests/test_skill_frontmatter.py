@@ -442,9 +442,8 @@ class SkillScanTests(TestCase):
             )
         reads = {}
         real_read = os.read
-        real_open = os.open
+        real_open = sf.safe_io.open_regular
         opened = []
-        root_text = os.path.normcase(os.path.realpath(self.root))
 
         def spy_read(fd, n):
             data = real_read(fd, n)
@@ -452,12 +451,12 @@ class SkillScanTests(TestCase):
                 reads[fd] += len(data)
             return data
 
-        def spy_open(path, flags, *a, **k):
-            fd = real_open(path, flags, *a, **k)
-            if os.path.normcase(os.path.realpath(path)).startswith(root_text):
-                opened.append(str(path))
+        def spy_open(root, rel):
+            fd, info = real_open(root, rel)
+            if rel.endswith("SKILL.md"):
+                opened.append(rel)
                 reads[fd] = 0
-            return fd
+            return fd, info
 
         def spy_close(fd):
             if fd in reads:
@@ -469,7 +468,7 @@ class SkillScanTests(TestCase):
 
         with (
             mock.patch.object(sf.os, "read", spy_read),
-            mock.patch.object(sf.os, "open", spy_open),
+            mock.patch.object(sf.safe_io, "open_regular", spy_open),
             mock.patch.object(sf.os, "close", spy_close),
         ):
             res = cli.scan(self.db, self.root)
@@ -557,11 +556,19 @@ class SkillScanTests(TestCase):
         )
         opened = []
         real_open = os.open
+        # The files behind the symlinks, by identity: path strings say nothing when opens are
+        # relative to a directory descriptor.
+        targets = {
+            (st.st_dev, st.st_ino)
+            for st in (os.stat(secret), os.stat(outside / "SKILL.md"))
+        }
 
         def spy_open(path, *a, **k):
-            if str(path).startswith(str(self.base)):
+            fd = real_open(path, *a, **k)
+            info = os.fstat(fd)
+            if (info.st_dev, info.st_ino) in targets:
                 opened.append(str(path))
-            return real_open(path, *a, **k)
+            return fd
 
         with mock.patch.object(sf.os, "open", spy_open):
             res = cli.scan(self.db, self.root)
