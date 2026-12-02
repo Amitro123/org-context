@@ -121,6 +121,30 @@ Rules:
 | L11 | `index.md` and `graph.json` up to date (a warning; `fix` rebuilds) |
 | L12 | no bidi, zero-width or control characters; no MCP fence markers |
 
+## Automation (hooks)
+
+Nobody has to remember `wiki fix`:
+
+- **Claude Code SessionStart** (`.claude/settings.json` -> `.claude/hooks/session-start.sh`)
+  does three things:
+  - Runs `wiki fix . --format text` at the start of every session. Its short report becomes
+    session context, so the agent starts out knowing which claims need review. The hook
+    never fails the session. When nothing changed it takes about 0.1 s.
+  - In cloud sessions only, installs the dev tools (`pip install -e '.[dev]'`) once per
+    change of `pyproject.toml` or the script.
+  - Sets `git config core.hooksPath .githooks` once, unless the repository already has a
+    hooks path or a `.git/hooks/pre-commit`.
+- **git pre-commit** (`.githooks/pre-commit`) runs `wiki fix . --stage --format text`. The
+  bookkeeping for a change (moved lines, log, index, graph) lands in the same commit, and
+  that includes `commit -a` and `commit <paths>`, because staging uses the commit's own
+  index. The hook blocks a commit only on wiki authoring errors. Review items are printed and
+  never block. To enable it by hand: `git config core.hooksPath .githooks`.
+
+To use the hooks in another project, copy `.githooks/pre-commit`, `.claude/settings.json`
+and the `wiki fix` part of `.claude/hooks/session-start.sh`, and make the `org-context`
+command available (`pip install -e <org-context checkout>`). The pre-commit hook prefers that
+command when it is on `PATH`.
+
 ## Freshness
 
 Scan and lint compare each anchor with the working tree:

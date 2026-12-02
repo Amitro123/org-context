@@ -323,3 +323,7 @@ redesigned around one rule: **automate everything provable; return only judgment
   that someone re-read the code. `fix` never re-seals changed text on its own.
 - CI runs `wiki lint .`, which a code change can never fail.
 - Authors no longer need `wiki anchor` or `wiki build`. Both remain for scripting.
+- Hooks run it without anyone asking. A SessionStart hook runs `wiki fix --format text`, so
+  its report becomes session context. A git pre-commit hook (`.githooks`) runs
+  `wiki fix --stage`, which stages only the files `fix` wrote, using the commit's own index.
+  It blocks only on authoring errors.

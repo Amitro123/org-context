@@ -311,3 +311,36 @@ def _next_step(errors, to_review):
             "or edit/delete the claim, then run 'org-context wiki fix' again."
         )
     return "Nothing left to do. Rescan the root so the MCP server serves the current pages."
+
+
+def summary_text(result, root_label="."):
+    """A short report for hooks and session context: only what changed or needs attention."""
+    counts = result["anchors"]
+    head = f"org-context wiki: {result['pages']} pages, {result['claims']} claims"
+    lines = []
+    for item in result["applied"]:
+        lines.append(f"  fixed {item['page']}: " + "; ".join(item["changes"]))
+    for err in result["errors"]:
+        hint = RULE_HINTS.get(err["rule"], "")
+        where = f"{err['page']}: " if err["page"] else ""
+        lines.append(
+            f"  ERROR [{err['rule']}] {where}{err['detail']}"
+            + (f" -> {hint}" if hint else "")
+        )
+    for item in result["review"]:
+        span = item["lines_when_written"]
+        at = f" lines {span[0]}-{span[1]}" if span else ""
+        lines.append(
+            f'  REVIEW {item["page"]}#{item["claim"]}: "{item["statement"]}" '
+            f"({item['path']}{at}): {item['detail'].split(': ', 1)[-1]}. After re-reading: "
+            f"org-context wiki fix {root_label} --confirm {item['page']}#{item['claim']} "
+            "(or edit/delete the claim)"
+        )
+    stale = counts["stale"] + counts["missing"]
+    state = "all current" if not stale else f"{stale} need review"
+    if not lines:
+        return f"{head}, {state}. Nothing to do."
+    return "\n".join([f"{head}, {state}."] + lines)
+
+
+RULE_HINTS = {rule: fix for rule, (_, fix) in wf.RULES.items()}

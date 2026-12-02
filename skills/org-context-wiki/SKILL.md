@@ -22,7 +22,9 @@ copy, what to change, and what you could not establish.
 
 ## Start of a session in a project that has a wiki
 
-Run `org-context wiki fix <root>` once. If it returns `review` items, handle
+If the project has the SessionStart hook (`.claude/hooks/session-start.sh`), the
+report is already in your context as a line starting `org-context wiki:`.
+Otherwise run `org-context wiki fix <root> --format text` once. If it lists `REVIEW` items, handle
 the ones about code you are about to touch (see Refresh below), and leave the
 rest listed: a stale claim is labelled as stale for consumers and does not
 break anything.

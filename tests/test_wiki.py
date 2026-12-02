@@ -1309,8 +1309,8 @@ claims:
 """
 
 
-class FixTests(unittest.TestCase):
-    """'wiki fix' does the bookkeeping; only judgment calls come back."""
+class FixBase(unittest.TestCase):
+    """A repository with one minimal, unsealed page."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -1336,6 +1336,10 @@ class FixTests(unittest.TestCase):
             for line in (self.pages / "log.md").read_text().splitlines()
             if line.startswith("- ")
         ]
+
+
+class FixTests(FixBase):
+    """'wiki fix' does the bookkeeping; only judgment calls come back."""
 
     def test_minimal_page_is_completed_and_rerun_is_a_no_op(self):
         result = self.fix()
@@ -1492,3 +1496,86 @@ class FixTests(unittest.TestCase):
         for bad in ({"a": True}, {"a": None}, {"a": [[1]]}, {"a": [{"b": 1}, [1]]}):
             with self.subTest(bad=bad), self.assertRaises(TypeError):
                 dump(bad)
+
+
+class HookOutputTests(FixBase):
+    """What the session and pre-commit hooks print and stage."""
+
+    def test_text_summary_lists_only_what_matters(self):
+        first = wiki_fix.summary_text(self.fix())
+        self.assertIn("fixed capabilities/record-batching", first)
+        self.assertEqual(
+            wiki_fix.summary_text(self.fix()),
+            "org-context wiki: 1 pages, 1 claims, all current. Nothing to do.",
+        )
+        (self.root / "src/batch.py").write_bytes(SOURCE.replace("50", "100").encode())
+        text = wiki_fix.summary_text(self.fix(), "svc")
+        self.assertIn("1 need review", text)
+        self.assertIn("REVIEW capabilities/record-batching#batch-size", text)
+        self.assertIn("lines 1-2", text)
+        self.assertIn(
+            "org-context wiki fix svc --confirm capabilities/record-batching#batch-size",
+            text,
+        )
+        self.page.write_text(
+            MINIMAL.replace("[claim:batch-size]", "").replace(
+                "        lines: [1, 2]\n", ""
+            )
+        )
+        (self.pages / "log.md").write_text("- bad line\n")
+        text = wiki_fix.summary_text(self.fix())
+        self.assertIn("ERROR [L6]", text)
+        self.assertIn("-> Write ## Facts", text)
+
+    def test_cli_text_format_and_stage(self):
+        import subprocess
+
+        try:
+            subprocess.run(
+                ["git", "init", "-q", str(self.root)], check=True, capture_output=True
+            )
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("git unavailable")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(
+                ["wiki", "fix", str(self.root), "--stage", "--format", "text"]
+            )
+        self.assertEqual(code, 0)
+        self.assertIn("logged create", out.getvalue())
+        staged = subprocess.run(
+            ["git", "-C", str(self.root), "diff", "--cached", "--name-only"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.split()
+        self.assertEqual(
+            sorted(staged),
+            sorted(
+                [
+                    ".org-context/graph.json",
+                    ".org-context/wiki/capabilities/record-batching.md",
+                    ".org-context/wiki/index.md",
+                    ".org-context/wiki/log.md",
+                ]
+            ),
+        )
+        self.page.write_text(MINIMAL.replace("[claim:batch-size]", ""))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                cli.main(["wiki", "fix", str(self.root), "--format", "text"]), 1
+            )
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            cli.main(
+                ["wiki", "fix", str(self.root.parent / "nope"), "--format", "text"]
+            )
+
+    def test_stage_failure_is_reported(self):
+        out = io.StringIO()
+        with (
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as ctx,
+        ):
+            cli.main(["wiki", "fix", str(self.root), "--stage"])  # not a git repository
+        self.assertEqual(ctx.exception.code, 2)

@@ -829,6 +829,20 @@ def _offset(value):
     return value
 
 
+def stage(root, paths):
+    """git add exactly the wiki files that 'wiki fix' wrote.
+
+    The environment is inherited on purpose: inside a pre-commit hook git sets GIT_INDEX_FILE
+    (for 'commit -a' or 'commit <paths>'), and the files must land in that index.
+    """
+    subprocess.run(
+        ["git", "-C", str(root), "add", "--", *paths],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+
+
 def wiki_main(parser, args):
     """Author-side wiki commands: no database, no network, writes only generated wiki files."""
     try:
@@ -842,13 +856,18 @@ def wiki_main(parser, args):
                 root, head=commit(root) or "unknown", confirm=args.confirm
             )
             code = 0 if result["ok"] else 1
+            if args.stage and result["written"]:
+                stage(root, result["written"])
+            if args.format == "text":
+                print(wiki_fix.summary_text(result, args.root))
+                return code
         elif args.wiki_command == "lint":
             result = wiki_fs.lint(root)
             code = 0 if result["ok"] else 1
         else:
             result = wiki_fs.build(root)
             code = 0 if result["ok"] else 1
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(2, "Error: " + str(exc) + "\n")
     print(json.dumps(result, indent=2, ensure_ascii=True))
     return code
@@ -909,6 +928,17 @@ def main(argv=None):
         default=[],
         metavar="PAGE_ID#CLAIM_ID",
         help="Re-seal a reviewed claim at its current lines (repeatable)",
+    )
+    w.add_argument(
+        "--format",
+        choices=["json", "text"],
+        default="json",
+        help="text: a short report for hooks and agents",
+    )
+    w.add_argument(
+        "--stage",
+        action="store_true",
+        help="git add the files fix wrote (for a pre-commit hook)",
     )
     w = wiki_sub.add_parser(
         "lint", help="Check every wiki rule; exit 1 only on authoring errors"
