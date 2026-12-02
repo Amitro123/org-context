@@ -88,7 +88,7 @@ def _identity(path):
 
 def _open_fallback(root, parts, relative):
     current = Path(root)
-    for part in parts:
+    for n, part in enumerate(parts):
         current = current / part
         try:
             info, expected = _identity(current)
@@ -96,6 +96,9 @@ def _open_fallback(root, parts, relative):
             raise UnsafePath("missing", relative) from None
         if stat.S_ISLNK(info.st_mode):
             raise UnsafePath("symlink", relative)
+        # Windows reports a path through a file as "not found"; POSIX says ENOTDIR. Same answer.
+        if n < len(parts) - 1 and not stat.S_ISDIR(info.st_mode):
+            raise UnsafePath("not_a_file", relative)
     if not stat.S_ISREG(info.st_mode):
         raise UnsafePath("not_a_file", relative)
     fd = os.open(str(current), os.O_RDONLY | _BINARY | _NONBLOCK)

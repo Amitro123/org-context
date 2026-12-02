@@ -120,6 +120,7 @@ class FallbackTests(Base):
         self.assertEqual(safe_io.read_bytes(self.root, "d/f.txt", 100), b"inside\n")
         self.assertEqual(self.reason(safe_io.read_bytes, "d/none.txt", 10), "missing")
         self.assertEqual(self.reason(safe_io.read_bytes, "d", 10), "not_a_file")
+        self.assertEqual(self.reason(safe_io.read_bytes, "d/f.txt/x", 10), "not_a_file")
         if self.symlinks:
             (self.root / "link_dir").symlink_to(self.outside, target_is_directory=True)
             self.assertEqual(

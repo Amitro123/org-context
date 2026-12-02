@@ -583,7 +583,7 @@ class LintTests(WikiRepo):
         )
         log = self.root / ".org-context/wiki/log.md"
         self.set_page(page())
-        log.write_text(log.read_text() + "\u200b\n")
+        log.write_text(log.read_text(encoding="utf-8") + "\u200b\n", encoding="utf-8")
         self.assertIn("L12", self.rules())
 
     def test_build_is_deterministic_and_lists_pages(self):
