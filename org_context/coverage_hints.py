@@ -5,6 +5,7 @@ hints are fixed text, plus a bounded lexical list of path-looking words found in
 """
 
 import re
+from typing import Any
 
 BODY_SEMANTICS = "lexical_references_only"
 # What is never extracted from a workflow or pipeline body.
@@ -53,7 +54,9 @@ _COLLECTOR_PARTS = re.compile(
 
 def path_mentions(text):
     """Return (mentions, over_limit): bounded, distinct, path-looking words of known families."""
-    found, seen, over = [], set(), 0
+    found: list[Any] = []
+    seen: set[Any] = set()
+    over = 0
     for line in text.splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#") or len(line) > 4096:
@@ -103,7 +106,10 @@ DECLARED_NOTE = (
 
 
 def suggestions(declarations_indexed=False):
-    out = {"patterns": list(SUGGESTED_PATH_PATTERNS), "semantics": SUGGESTION_SEMANTICS}
+    out: dict[str, Any] = {
+        "patterns": list(SUGGESTED_PATH_PATTERNS),
+        "semantics": SUGGESTION_SEMANTICS,
+    }
     out["capability_declarations_indexed"] = bool(declarations_indexed)
     if declarations_indexed:
         out["note"] = DECLARED_NOTE

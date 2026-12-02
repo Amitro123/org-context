@@ -46,7 +46,7 @@ def collect(root):
         return None, None
     pages, states, entries, issues = wf.check_wiki(snapshot, wiki_fs.Hasher(root))
     valid = {p["id"] for p in pages}
-    invalid = {}
+    invalid: dict[str, set[str]] = {}
     for item in issues:
         if item["page"] and item["page"] not in valid and item["level"] == "error":
             invalid.setdefault(item["page"], set()).add(item["rule"])

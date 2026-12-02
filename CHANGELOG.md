@@ -24,6 +24,12 @@ All notable changes to this project will be documented in this file.
 - Community files: SECURITY.md, CONTRIBUTING.md, CHANGELOG.md, dependabot.yml, CODEOWNERS
 
 ### Changed
+- mypy runs with `check_untyped_defs`; annotations added across the package (review F-1)
+- All reads and writes of repository files go through `safe_io`: each path component is opened
+  relative to its parent's descriptor with `O_NOFOLLOW`, and the kind is checked with `fstat` on
+  the opened descriptor; platforms without `dir_fd` verify file identity after opening (review F-2)
+- JSON-RPC batch responses are capped at 1,000,000 characters in total; requests past the cap
+  get per-request errors and are not executed (review F-3)
 - Consolidated `MAX_BYTES` / `MAX_CONTENT_BYTES` into `limits.py` (M-04)
 - Pinned ruff and mypy in dev extras (L-06)
 - Import ordering and shared text_utils module (L-04)

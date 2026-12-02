@@ -2,13 +2,12 @@
 
 import hashlib
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from org_context import cli
+from org_context import cli, safe_io
 
 
 def manifest(entry="src/a.py", refs=()):
@@ -143,15 +142,15 @@ class ReferenceBudgetTests(Base):  # R7
     def test_repeated_references_are_read_once(self):
         self.write("src/a.py", b"x" * 200_000)
         self.write_manifest(manifest(refs=["src/a.py"] * 5))
-        real_open = Path.open
+        real_read = safe_io.read_bytes
         reads = []
 
-        def spy(self_, *a, **k):
-            if self_.name == "a.py":
+        def spy(root, relative, limit):
+            if relative.endswith("a.py"):
                 reads.append(1)
-            return real_open(self_, *a, **k)
+            return real_read(root, relative, limit)
 
-        with mock.patch.object(Path, "open", spy):
+        with mock.patch.object(safe_io, "read_bytes", spy):
             res = cli.scan(self.db, self.repo)
         self.assertEqual(res["capability_count"], 1)
         self.assertEqual(len(reads), 1)
@@ -190,14 +189,18 @@ class SharedReadTests(
         )
 
     def count_opens(self):
-        real_open, opens = Path.open, {}
+        """Count repository file reads by file name (all scan reads go through safe_io)."""
+        real_read, opens = safe_io.read_bytes, {}
 
-        def spy(self_, *a, **k):
-            if self.repo.resolve() in Path(os.path.realpath(self_)).parents:
-                opens[self_.name] = opens.get(self_.name, 0) + 1
-            return real_open(self_, *a, **k)
+        def spy(root, relative, limit):
+            data = real_read(
+                root, relative, limit
+            )  # missing candidates raise, uncounted
+            name = relative.rsplit("/", 1)[-1]
+            opens[name] = opens.get(name, 0) + 1
+            return data
 
-        patcher = mock.patch.object(Path, "open", spy)
+        patcher = mock.patch.object(safe_io, "read_bytes", spy)
         patcher.start()
         self.addCleanup(patcher.stop)
         return opens

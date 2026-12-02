@@ -12,6 +12,7 @@ import json
 import re
 import unicodedata
 from datetime import datetime
+from typing import Any
 
 from .validation import CAP_ID, validate_relpath
 from .wiki_yaml import YamlSubsetError
@@ -443,7 +444,7 @@ def _frontmatter(text):
 
 def _body(body, first_line, claim_ids, page, issues):
     """Validate sections and claim markers; return (sections present, cited claim ids)."""
-    sections = []
+    sections: list[str] = []
     current = None
     in_code = False
     bullets = []  # (line number, text) for ## Facts bullets
@@ -859,7 +860,7 @@ def parse_log(raw):
 def log_issues(entries, pages, page_files):
     """Coverage rules: each page has an entry no older than its generated_at; deletes match files."""
     issues = []
-    latest = {}
+    latest: dict[str, dict[str, str]] = {}
     for entry in entries:
         if entry["page"] not in latest or entry["at"] >= latest[entry["page"]]["at"]:
             latest[entry["page"]] = entry
@@ -953,7 +954,7 @@ def build_index(pages):
 
 
 def build_graph(pages):
-    nodes = {}
+    nodes: dict[str, dict[str, Any]] = {}
     edges = []
 
     def node(nid, **attrs):

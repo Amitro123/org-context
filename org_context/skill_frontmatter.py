@@ -8,9 +8,10 @@ hashed. Repository content is untrusted data.
 import hashlib
 import os
 import re
-import stat
 import unicodedata
+from typing import Any
 
+from . import safe_io
 from .validation import CAP_ID, validate_relpath
 
 SKILL_PATTERNS = (
@@ -126,7 +127,7 @@ def _indent(line):
 
 def _split_entries(lines):
     """Group lines into {key: (first_value, [continuation lines])} for the three fields."""
-    entries = {}
+    entries: dict[Any, Any] = {}
     current = None  # (key, keep)
     for line in lines:
         if not line.strip():
@@ -161,7 +162,7 @@ def _after_quote_ok(rest):
 
 
 def _double_quoted(text):
-    out = []
+    out: list[Any] = []
     i = 1
     n = len(text)
     while i < n:
@@ -286,18 +287,15 @@ def parse_frontmatter(data):
     }
 
 
-def _read_prefix(path):
-    """Read at most FRONTMATTER_MAX_BYTES + 1 bytes without following a final symlink."""
-    flags = (
-        os.O_RDONLY
-        | getattr(os, "O_NOFOLLOW", 0)
-        | getattr(os, "O_NONBLOCK", 0)
-        | getattr(os, "O_BINARY", 0)
-    )
-    fd = os.open(path, flags)
+def _read_prefix(root, rel):
+    """Read at most FRONTMATTER_MAX_BYTES + 1 bytes without following any symlink on the path."""
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise FrontmatterError("not_a_file")
+        fd, _ = safe_io.open_regular(root, rel)
+    except safe_io.UnsafePath as exc:
+        raise FrontmatterError(
+            "symlink" if exc.reason in ("symlink", "changed") else "not_a_file"
+        ) from None
+    try:
         chunks = []
         remaining = FRONTMATTER_MAX_BYTES + 1
         while remaining > 0:
@@ -326,7 +324,7 @@ def collect_skill_declarations(root, taken_ids, is_safe):
 
     Returns (declarations, coverage_block). ``is_safe`` is ``cli.safe``.
     """
-    candidates = []
+    candidates: list[Any] = []
     truncated = False
     for pattern, role in SKILL_PATTERNS:
         for path in root.glob(pattern):
@@ -358,7 +356,7 @@ def collect_skill_declarations(root, taken_ids, is_safe):
                     raise FrontmatterError("symlink")
                 if not path.is_file():
                     raise FrontmatterError("not_a_file")
-                data = _read_prefix(path)
+                data = _read_prefix(root, rel)
             except OSError:
                 raise FrontmatterError("read_error") from None
             parsed = parse_frontmatter(data)
@@ -382,7 +380,7 @@ def collect_skill_declarations(root, taken_ids, is_safe):
             }
         )
 
-    by_reason = {}
+    by_reason: dict[Any, Any] = {}
     for item in skipped:
         by_reason[item["reason"]] = by_reason.get(item["reason"], 0) + 1
     coverage = {

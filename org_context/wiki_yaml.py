@@ -7,6 +7,7 @@ rejected with a line number, so an agent gets a precise error instead of a silen
 """
 
 import re
+from typing import Any
 
 _KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):(?:[ ]+(.*))?$")
 _INT = re.compile(r"^-?[0-9]{1,9}$")
@@ -294,6 +295,6 @@ def _mapping_out(mapping, indent, out, first_prefix=None):
 
 def dump(mapping):
     """Write a mapping in the subset parse() reads: block style, flow lists of scalars."""
-    out = []
+    out: list[Any] = []
     _mapping_out(mapping, 0, out)
     return "\n".join(out) + "\n"

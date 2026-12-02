@@ -16,6 +16,7 @@ from typing import Any
 from . import (
     DEPENDENCY_SCHEMA_VERSION,
     GRAPH_SCHEMA_VERSION,
+    safe_io,
     skill_frontmatter,
     wiki_fix,
     wiki_fs,
@@ -464,17 +465,25 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
     }
     for source in candidates:
         name = source.relative_to(root).as_posix()
-        if not safe(root, source):
-            skipped.append({"path": name, "reason": "symlink"})
-            continue
-        if not source.is_file():
-            missing.append(name)
-            continue
+        raw = budget["reads"].get(name)
+        if raw is None:
+            # Opened component by component without following links: no check-then-open race.
+            try:
+                raw = safe_io.read_bytes(root, name, MAX_BYTES)
+            except safe_io.UnsafePath as exc:
+                if exc.reason in ("symlink", "changed"):
+                    reason = (
+                        "symlink" if exc.reason == "symlink" else "changed_during_read"
+                    )
+                    skipped.append({"path": name, "reason": reason})
+                else:
+                    missing.append(name)
+                continue
+            except OSError as exc:
+                raise ValueError(
+                    "Cannot process " + name + ": " + type(exc).__name__
+                ) from None
         try:
-            raw = budget["reads"].get(name)
-            if raw is None:
-                with source.open("rb") as f:
-                    raw = f.read(MAX_BYTES + 1)
             if len(raw) > MAX_BYTES:
                 # An oversized manifest must not silently replace the stored capabilities with nothing.
                 if name == MANIFEST_FILENAME:
@@ -952,6 +961,7 @@ def main(argv=None):
     if args.command == "wiki":
         return wiki_main(p, args)
     db = None
+    result: Any
     try:
         if args.command == "scan":
             for root_path in args.paths:

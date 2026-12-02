@@ -5,6 +5,7 @@ import json
 import logging
 import sqlite3
 import sys
+from typing import Any
 
 from . import __version__
 from .capabilities import CAPABILITY_TOOL, find_capabilities
@@ -29,10 +30,14 @@ log = logging.getLogger(
     "org_context.mcp"
 )  # stderr only: stdout is the protocol channel
 VERSION = "2025-03-26"
+from .limits import MAX_BATCH_RESPONSE_CHARS, MAX_OFFSET, MAX_RESPONSE_CHARS
 from .limits import MAX_MCP_LINE as MAX_LINE
-from .limits import MAX_OFFSET, MAX_RESPONSE_CHARS
 
 HARD_LIMIT = 1_048_576
+BATCH_LIMIT_MESSAGE = (
+    "Batch response size limit reached; this request was not answered. Resend it on its own "
+    "or in a smaller batch."
+)
 PROJECT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -105,11 +110,41 @@ class Session:
             + (WIKI_TOOLS if wiki else [])
         )
 
+    def _batch(self, items):
+        """Answer a batch within MAX_BATCH_RESPONSE_CHARS in total.
+
+        Each response is already capped, but 20 of them could still make one multi-megabyte
+        stdout frame. The answer that would pass the cap is replaced by an error, and the
+        requests after it are not executed: each gets its own error with its id, so the client
+        keeps the answers that fit and knows exactly which requests to resend.
+        """
+        responses = []
+        total = 2  # the enclosing brackets
+        full = False
+        for item in items:
+            if full:
+                # A notification (no id) never gets a reply, not even an error.
+                if not (isinstance(item, dict) and "id" not in item):
+                    rid = item.get("id") if isinstance(item, dict) else None
+                    responses.append(error(rid, -32000, BATCH_LIMIT_MESSAGE))
+                continue
+            response = self.handle(item)
+            if response is None:
+                continue
+            size = len(json.dumps(response, ensure_ascii=True)) + 1
+            if total + size > MAX_BATCH_RESPONSE_CHARS:
+                full = True
+                response = error(response.get("id"), -32000, BATCH_LIMIT_MESSAGE)
+            else:
+                total += size
+            responses.append(response)
+        return responses or None
+
     def handle(self, req):
         if isinstance(req, list):
             if not req or len(req) > 20 or any(isinstance(x, list) for x in req):
                 return error(None, -32600, "Invalid batch")
-            return [r for item in req if (r := self.handle(item)) is not None] or None
+            return self._batch(req)
         if not isinstance(req, dict):
             return error(None, -32600, "Invalid request")
         rid = req.get("id")
@@ -130,6 +165,7 @@ class Session:
             return None
         if not isinstance(params, dict):
             return error(rid, -32602, "Parameters must be an object")
+        value: dict[str, Any]
         if method == "initialize":
             if self.initialized:
                 return error(rid, -32600, "Already initialized")
