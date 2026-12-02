@@ -21,6 +21,9 @@ from .discovery import (
 )
 from .evidence_pages import READ_TOOL, add_scan_root, read_evidence
 from .inventory_context import CARD_PROJECT_ID_PATTERN, EVIDENCE_KINDS, Context
+from .wiki_tools import NAMES as WIKI_NAMES
+from .wiki_tools import TOOLS as WIKI_TOOLS
+from .wiki_tools import blueprints, get_wiki_page, search_wiki
 
 log = logging.getLogger(
     "org_context.mcp"
@@ -90,12 +93,17 @@ def error(rid, code, message):
 
 
 class Session:
-    def __init__(self, context, evidence_pages=False):
+    def __init__(self, context, evidence_pages=False, wiki=False):
         self.context = context
         self.initialized = False
         self.ready = False
         self.evidence_pages = evidence_pages
-        self.tools = TOOLS + ([READ_TOOL] if evidence_pages else [])
+        self.wiki = wiki
+        self.tools = (
+            TOOLS
+            + ([READ_TOOL] if evidence_pages else [])
+            + (WIKI_TOOLS if wiki else [])
+        )
 
     def handle(self, req):
         if isinstance(req, list):
@@ -165,6 +173,10 @@ class Session:
                     result = find_capabilities(self.context, arguments)
                 elif name == "read_evidence":
                     result = read_evidence(self.context, arguments)
+                elif name in WIKI_NAMES:
+                    result = (search_wiki if name == "search_wiki" else get_wiki_page)(
+                        self.context, arguments
+                    )
                 elif (
                     name == "project_card"
                     and getattr(self.context, "db", None) is not None
@@ -182,6 +194,8 @@ class Session:
                     )
                     if name == "project_card":
                         result = add_scan_root(self.context, result)
+                    elif self.wiki and result.get("status") == "not_available":
+                        result = blueprints(self.context, result)
                 text = json.dumps(result, ensure_ascii=True)
                 if len(text) > MAX_RESPONSE_CHARS:
                     raise ValueError("Result too large; narrow inventory")
@@ -207,8 +221,8 @@ class Session:
         return {"jsonrpc": "2.0", "id": rid, "result": value}
 
 
-def serve(context, source, sink, evidence_pages=False):
-    session = Session(context, evidence_pages=evidence_pages)
+def serve(context, source, sink, evidence_pages=False, wiki=False):
+    session = Session(context, evidence_pages=evidence_pages, wiki=wiki)
     # Read byte frames before decoding: TextIOWrapper can decode ahead of a newline.
     source = getattr(source, "buffer", source)
 
@@ -259,6 +273,11 @@ def main():
         help="Opt in to scanned-evidence excerpts and bounded document paging; may reveal sensitive retained text",
     )
     p.add_argument(
+        "--wiki",
+        action="store_true",
+        help="Opt in to search_wiki/get_wiki_page over agent-written project wikis (unreviewed, untrusted text)",
+    )
+    p.add_argument(
         "--self-test",
         action="store_true",
         help="Print the tool names this server would expose (no evidence-body tool unless --evidence-pages) and exit 0; for checking a client configuration without a client",
@@ -287,7 +306,7 @@ def main():
                         "tools": [
                             t["name"]
                             for t in Session(
-                                context, evidence_pages=a.evidence_pages
+                                context, evidence_pages=a.evidence_pages, wiki=a.wiki
                             ).tools
                         ],
                     }
@@ -297,7 +316,9 @@ def main():
         finally:
             context.close()
     try:
-        serve(context, sys.stdin, sys.stdout, evidence_pages=a.evidence_pages)
+        serve(
+            context, sys.stdin, sys.stdout, evidence_pages=a.evidence_pages, wiki=a.wiki
+        )
     finally:
         context.close()
 
