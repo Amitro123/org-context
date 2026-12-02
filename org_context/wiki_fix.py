@@ -332,14 +332,25 @@ def summary_text(result, root_label="."):
     for item in result["review"]:
         span = item["lines_when_written"]
         at = f" lines {span[0]}-{span[1]}" if span else ""
+        target = f"{item['page']}#{item['claim']}"
+        if item["rule"] == "L13":
+            action = (
+                f"Read: org-context wiki audit {root_label} --page {item['page']}; extend the "
+                "lines or reword the statement"
+            )
+        else:
+            action = (
+                f"After re-reading: org-context wiki fix {root_label} --confirm {target} "
+                "(or edit/delete the claim)"
+            )
         lines.append(
-            f'  REVIEW {item["page"]}#{item["claim"]}: "{item["statement"]}" '
-            f"({item['path']}{at}): {item['detail'].split(': ', 1)[-1]}. After re-reading: "
-            f"org-context wiki fix {root_label} --confirm {item['page']}#{item['claim']} "
-            "(or edit/delete the claim)"
+            f'  REVIEW [{item["rule"]}] {target}: "{item["statement"]}" '
+            f"({item['path']}{at}): {item['detail'].split(': ', 1)[-1]}. {action}"
         )
     stale = counts["stale"] + counts["missing"]
-    state = "all current" if not stale else f"{stale} need review"
+    state = "all current" if not stale else f"{stale} stale or missing"
+    if result["review"]:
+        state += f", {len(result['review'])} to review"
     if not lines:
         return f"{head}, {state}. Nothing to do."
     return "\n".join([f"{head}, {state}."] + lines)

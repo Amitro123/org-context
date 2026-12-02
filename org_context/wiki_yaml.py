@@ -86,7 +86,12 @@ def _scalar(text, line, *, in_flow=False):
             raise YamlSubsetError(line, "unescaped quote in single-quoted string")
         return inner.replace("''", "'")
     if text.startswith(_FORBIDDEN_START) or (text[0] == "[" and in_flow):
-        raise YamlSubsetError(line, "unsupported YAML construct (" + text[0] + ")")
+        raise YamlSubsetError(
+            line,
+            "unsupported YAML construct ("
+            + text[0]
+            + "); to use it as text, wrap the whole value in double quotes",
+        )
     if in_flow and ("]" in text or "[" in text):
         raise YamlSubsetError(line, "nested flow collections are not supported")
     if _INT.fullmatch(text):

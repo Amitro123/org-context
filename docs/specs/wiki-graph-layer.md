@@ -327,3 +327,26 @@ redesigned around one rule: **automate everything provable; return only judgment
   its report becomes session context. A git pre-commit hook (`.githooks`) runs
   `wiki fix --stage`, which stages only the files `fix` wrote, using the commit's own index.
   It blocks only on authoring errors.
+
+## 13. Claim support: L13 and `wiki audit` (after the first external pilot)
+
+The pilot (10 pages, 66 claims, on a private project) passed `wiki fix` with no errors,
+review items or warnings. Reading every anchored range found four claims to correct: two ranges
+that stopped a line short of what the statement named, a quoted word the lines lacked, and a
+wrong count. It also found three prose sentences that stated more than the code. The linter
+guaranteed structure and freshness; nothing checked support. Two additions:
+
+- **L13 (review level)**: code-like terms in a statement (backticked, snake_case, camelCase,
+  PascalCase, UPPER_CASE, `name()` calls, dotted names) and double-quoted phrases must occur in
+  the anchored lines, compared case-insensitively. Names on enclosing def/class lines, found by
+  indentation, also count, so a narrow range may name its function. File paths are ignored.
+  Only current anchors are checked. Of the pilot's findings it would have caught the two short
+  ranges and the quoted word; counts and paraphrases need a reader. On this repository's own
+  wiki it flagged two real mismatches after the enclosing-definition rule removed two false
+  positives.
+- **`org-context wiki audit <root> [--page ID ...] [--sample N --seed S] [--format text|json]`**
+  prints each claim with its anchored lines, line numbers and enclosing headers, and marks L13
+  terms, for an OK / RANGE / WRONG read. It writes nothing and records no verdicts. The skill
+  makes it a step for every new or changed page and recommends an independent sampled audit.
+- Related: one claim may anchor a file only once (L2), because anchor state is keyed by path,
+  and a statement that starts with a backtick gets a quoting hint instead of a bare parse error.

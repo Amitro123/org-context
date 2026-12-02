@@ -5,8 +5,8 @@ page_type: component
 summary: Serves the scanned SQLite inventory to coding agents over newline-delimited JSON-RPC on stdio, read-only, with opt-in tools behind flags.
 tags: [mcp, json-rpc, stdio, sqlite, read-only]
 related_pages: [capabilities/untrusted-text-fencing, blueprints/read-only-stdio-mcp-server]
-source_commit: a8e3711f307f1b699e3d9ac785daedebbdd75942
-generated_at: 2026-12-02T19:25:58Z
+source_commit: 97b0f794dfe31f9546a8c5f258729b7a0509a378
+generated_at: 2026-12-02T20:58:34Z
 generator: org-context-wiki@1
 claims:
   - id: stdio-framing
@@ -43,7 +43,7 @@ claims:
         snippet_sha256: d5e3b5d9523a2c45344baf5b9636c1761f1b29807307a8d6f64593b86fe6a8d0
   - id: opt-in-tools
     kind: implements
-    statement: Session exposes read_evidence only with --evidence-pages and the wiki tools only with --wiki.
+    statement: Session adds READ_TOOL to its tool list only with --evidence-pages, and WIKI_TOOLS only with --wiki.
     anchors:
       - path: org_context/mcp_server.py
         lines: [100, 111]

@@ -18,6 +18,7 @@ from . import (
     GRAPH_SCHEMA_VERSION,
     safe_io,
     skill_frontmatter,
+    wiki_audit,
     wiki_fix,
     wiki_fs,
     wiki_ingest,
@@ -870,6 +871,16 @@ def wiki_main(parser, args):
             if args.format == "text":
                 print(wiki_fix.summary_text(result, args.root))
                 return code
+        elif args.wiki_command == "audit":
+            if args.sample is not None and args.sample < 1:
+                raise ValueError("--sample must be at least 1")
+            result = wiki_audit.audit(
+                root, pages=args.page, sample=args.sample, seed=args.seed
+            )
+            if args.format == "text":
+                print(wiki_audit.audit_text(result), end="")
+                return 0
+            code = 0
         elif args.wiki_command == "lint":
             result = wiki_fs.lint(root)
             code = 0 if result["ok"] else 1
@@ -949,6 +960,15 @@ def main(argv=None):
         action="store_true",
         help="git add the files fix wrote (for a pre-commit hook)",
     )
+    w = wiki_sub.add_parser(
+        "audit",
+        help="Show each claim next to its anchored lines, for a reader to check (writes nothing)",
+    )
+    w.add_argument("root")
+    w.add_argument("--page", action="append", default=[], metavar="PAGE_ID")
+    w.add_argument("--sample", type=int, metavar="N", help="Random sample of N claims")
+    w.add_argument("--seed", type=int, help="Seed for --sample (printed when omitted)")
+    w.add_argument("--format", choices=["text", "json"], default="text")
     w = wiki_sub.add_parser(
         "lint", help="Check every wiki rule; exit 1 only on authoring errors"
     )

@@ -166,6 +166,16 @@ RULES = {
         "no control characters or MCP fence markers",
         "Remove bidi/zero-width/control characters and any '<<UNTRUSTED' or '<<END UNTRUSTED' text.",
     ),
+    "L13": (
+        "code-like terms and quoted phrases of a statement occur in its anchored lines",
+        (
+            "Read the anchored lines. Extend 'lines' to cover the code the statement names, or "
+            "reword the statement so it names only what the lines show, then run 'org-context "
+            "wiki fix'. Only backticked, snake_case, CamelCase, UPPER_CASE, name() and "
+            "double-quoted terms are checked; counts and paraphrases still need a reader "
+            "('org-context wiki audit')."
+        ),
+    ),
 }
 # Rules that make a page unusable. Anchor freshness (L3 file state, L4, L5) is a status at scan time.
 STRUCTURAL_RULES = frozenset(["L1", "L2", "L6", "L7", "L8", "L12"])
@@ -242,7 +252,7 @@ def _anchors(value, page, claim_id, issues):
             )
         )
         return []
-    out = []
+    out: list[dict[str, Any]] = []
     for raw in value:
         if not isinstance(raw, dict) or set(raw) - {
             "path",
@@ -317,6 +327,16 @@ def _anchors(value, page, claim_id, issues):
                     "L2",
                     page,
                     f"claim {claim_id}: snippet_sha256 needs lines and 64 lowercase hex characters",
+                )
+            )
+            continue
+        if any(a["path"] == path for a in out):
+            issues.append(
+                issue(
+                    "L2",
+                    page,
+                    f"claim {claim_id}: {path} is anchored twice; use one range that covers "
+                    "both, or split the claim in two",
                 )
             )
             continue
@@ -1055,6 +1075,136 @@ def _generated_issues(pages, index_raw, graph_raw):
     return issues
 
 
+# --- L13: does the anchored text contain what the statement names? -----------------------------
+
+_CODE_SPAN = re.compile(r"`([^`]{1,120})`")
+_QUOTED = re.compile(r"[\"\u201c]([^\"\u201c\u201d]{2,80})[\"\u201d]")
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_DOTTED = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+\b")
+_CALL = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\(")
+_CODE_WORD = re.compile(
+    r"\b(?:[a-z0-9]+_[A-Za-z0-9_]+|_[A-Za-z0-9_]+|[a-z]+[A-Z][A-Za-z0-9]*|"
+    r"[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*|[A-Z][A-Z0-9]*_[A-Z0-9_]+)\b"
+)
+_NOT_FILES = re.compile(r"\.(?:py|md|json|ya?ml|toml|txt|sh|js|ts|cfg|ini)$")
+_PATH = re.compile(r"\S*/\S*")
+
+
+def statement_terms(statement):
+    """Terms a statement names that the anchored lines should contain.
+
+    Returns sorted (kind, value) pairs: ("ident", name) for code-like identifiers, ("phrase",
+    text) for double-quoted phrases. Plain prose words, counts and paraphrases are not checked.
+    """
+    terms = set()
+    rest = statement
+    for span in _CODE_SPAN.findall(statement):
+        rest = rest.replace("`" + span + "`", " ")
+        for word in _IDENT.findall(span):
+            if len(word) > 1:
+                terms.add(("ident", word.lower()))
+    for phrase in _QUOTED.findall(rest):
+        rest = rest.replace(phrase, " ")
+        terms.add(("phrase", " ".join(phrase.lower().split())))
+    rest = _PATH.sub(
+        " ", rest
+    )  # file paths are locations, not code the lines must contain
+    for dotted in _DOTTED.findall(rest):
+        if not _NOT_FILES.search(dotted):
+            for word in dotted.split("."):
+                if len(word) > 1:
+                    terms.add(("ident", word.lower()))
+    for word in _CALL.findall(rest) + _CODE_WORD.findall(rest):
+        terms.add(("ident", word.lower()))
+    return sorted(terms)
+
+
+def missing_terms(statement, text):
+    """The statement_terms absent from text (identifiers and phrases compared case-insensitively)."""
+    lowered = " ".join(text.lower().split())
+    idents = {w.lower() for w in _IDENT.findall(text)}
+    return [
+        value
+        for kind, value in statement_terms(statement)
+        if (value not in idents if kind == "ident" else value not in lowered)
+    ]
+
+
+MAX_HEADER_SCAN = 400
+
+
+def _indent(line):
+    return len(line) - len(line.lstrip(b" \t"))
+
+
+def enclosing_headers(lines, start, end):
+    """Lines that open the blocks around lines start..end (1-based), found by indentation.
+
+    For indented code these are the def/class/function lines a narrow range sits inside, so a
+    statement may name the function or class without anchoring its whole body.
+    """
+    body = [ln for ln in lines[start - 1 : end] if ln.strip()]
+    if not body:
+        return []
+    level = min(_indent(ln) for ln in body)
+    headers = []
+    for number in range(start - 1, max(0, start - 1 - MAX_HEADER_SCAN), -1):
+        line = lines[number - 1]
+        if line.strip() and _indent(line) < level:
+            headers.append((number, line.decode("utf-8", errors="replace").strip()))
+            level = _indent(line)
+            if level == 0:
+                break
+    return headers[::-1]
+
+
+def anchored_text(anchor, state, hasher, *, with_headers=False):
+    """The current text an anchor points at (located lines when the code moved)."""
+    lines = hasher.lines(anchor["path"])
+    span = state.get("current_lines") or anchor["lines"]
+    text = b"\n".join(lines[span[0] - 1 : span[1]] if span else lines).decode(
+        "utf-8", errors="replace"
+    )
+    if with_headers and span:
+        text += "\n" + "\n".join(h for _, h in enclosing_headers(lines, *span))
+    return text
+
+
+def term_issues(pages, states, hasher):
+    """L13 review items: a current claim whose anchored lines lack a term the statement names."""
+    issues = []
+    for page in pages:
+        for claim in page["claims"]:
+            texts = []
+            for anchor in claim["anchors"]:
+                state = states[(page["id"], claim["id"], anchor["path"])]
+                if state["freshness"] == "current":
+                    texts.append(
+                        anchored_text(anchor, state, hasher, with_headers=True)
+                    )
+            if not texts:
+                continue  # stale or missing anchors are already review items
+            absent = missing_terms(claim["statement"], "\n".join(texts))
+            if absent:
+                first = claim["anchors"][0]
+                item = review(
+                    "L13",
+                    page["id"],
+                    claim,
+                    first,
+                    f"claim {claim['id']}: the anchored lines do not contain "
+                    + ", ".join(repr(a) for a in absent),
+                )
+                item["missing_terms"] = absent
+                item["next_step"] = (
+                    "Read the anchored lines (org-context wiki audit <root> --page "
+                    f"{page['id']}). Extend 'lines' to the code the statement names, or reword "
+                    "the statement; then run org-context wiki fix <root>."
+                )
+                issues.append(item)
+    return issues
+
+
 def check_wiki(snapshot, hasher):
     """Run every rule over a loaded wiki. Returns (valid pages, anchor states, issues)."""
     issues = list(snapshot["issues"])
@@ -1066,6 +1216,7 @@ def check_wiki(snapshot, hasher):
             pages.append(page)
     states, anchor_problems = anchor_states(pages, hasher)
     issues += anchor_problems
+    issues += term_issues(pages, states, hasher)
     issues += link_issues(pages)
     entries, log_problems = parse_log(snapshot["log"])
     issues += _mechanical(log_problems)
