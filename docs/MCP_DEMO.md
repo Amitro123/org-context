@@ -8,11 +8,14 @@ python -m org_context.cli --db inventory.sqlite scan /path/to/repo-a /path/to/re
 python -m org_context.mcp_server --db inventory.sqlite
 # Optional scanned-document excerpts and paging:
 python -m org_context.mcp_server --db inventory.sqlite --evidence-pages
+# Optional agent-written project wikis (search_wiki, get_wiki_page):
+python -m org_context.mcp_server --db inventory.sqlite --wiki
 ```
 
 Five tools are available by default: list_projects, project_card,
 find_projects_using, shared_dependencies and get_reference_blueprint.
---evidence-pages adds read_evidence as a sixth tool. Restart clients after updating.
+--evidence-pages adds read_evidence as a sixth tool, and --wiki adds search_wiki and
+get_wiki_page. Restart clients after updating.
 See [evidence paging](EVIDENCE_PAGES.md). Default scanned project cards return
 metadata only, not excerpts. Existing complete inventory DBs need no migration
 for discovery. A write-side dependency-storage upgrade requires all old roots to
@@ -34,6 +37,9 @@ be rescanned to recover formerly discarded specifications; see README.md.
    and explicitly marked if truncated. project_count is distinct scanned IDs,
    not declarations, names or distinct repositories.
 5. With --evidence-pages, read stored source text by authorized project/evidence IDs.
+6. With --wiki, search_wiki({query: "batched upload"}) finds agent-written pages
+   across scanned projects. get_wiki_page({project_id, page_id}) returns claim
+   freshness, read_next files, reuse_steps and unknowns. See [project wiki layer](WIKI_LAYER.md).
 
 Specification differences (>=2 versus ==2.9, for example) do not establish
 installed-version differences or incompatibility. All queries operate on imported

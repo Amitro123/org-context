@@ -150,11 +150,30 @@ class Hasher:
         self.max_files = max_files
         self.remaining = max_total
         self.cache = {}
+        self.line_cache = {}
 
     def __call__(self, relative):
         if relative not in self.cache:
             self.cache[relative] = self._hash(relative)
         return self.cache[relative]
+
+    def lines(self, relative):
+        """The file's lines without line endings (CRLF normalised); empty unless hashed ok."""
+        if relative not in self.line_cache:
+            if self(relative)[0] != "ok":
+                return []
+            try:
+                with open(self.root / relative, "rb") as handle:
+                    data = handle.read(self.max_bytes + 1)
+            except OSError:
+                return []
+            self.line_cache[relative] = [
+                line[:-1] if line.endswith(b"\r") else line
+                for line in data.split(b"\n")
+            ]
+            if data.endswith(b"\n"):
+                self.line_cache[relative].pop()
+        return self.line_cache[relative]
 
     def _hash(self, relative):
         path = self.root / relative
@@ -192,15 +211,24 @@ def anchor(root, relative, lines=None):
     path = validate_relpath(relative, "path", ValueError)
     if path == wf.CONTEXT_DIR or path.startswith(wf.CONTEXT_DIR + "/"):
         raise ValueError("Anchors cannot point into " + wf.CONTEXT_DIR + "/")
-    status, sha, line_count = Hasher(root)(path)
+    hasher = Hasher(root)
+    status, sha, line_count = hasher(path)
     if status != "ok":
         raise ValueError(f"Cannot anchor {path}: {status.replace('_', ' ')}")
+    snippet = None
     if lines is not None:
         start, end = lines
         if not 1 <= start <= end <= line_count:
             raise ValueError(f"lines must satisfy 1 <= start <= end <= {line_count}")
         lines = [start, end]
-    return {"path": path, "sha256": sha, "lines": lines, "line_count": line_count}
+        snippet = wf.snippet_digest(hasher.lines(path)[start - 1 : end])
+    return {
+        "path": path,
+        "sha256": sha,
+        "lines": lines,
+        "snippet_sha256": snippet,
+        "line_count": line_count,
+    }
 
 
 def lint(root):

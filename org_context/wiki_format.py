@@ -7,6 +7,7 @@ Every factual statement in a page is a claim anchored to a repository file by pa
 Page text is agent-derived and untrusted; nothing here treats it as instructions.
 """
 
+import hashlib
 import json
 import re
 import unicodedata
@@ -222,12 +223,17 @@ def _anchors(value, page, claim_id, issues):
         return []
     out = []
     for raw in value:
-        if not isinstance(raw, dict) or set(raw) - {"path", "sha256", "lines"}:
+        if not isinstance(raw, dict) or set(raw) - {
+            "path",
+            "sha256",
+            "lines",
+            "snippet_sha256",
+        }:
             issues.append(
                 issue(
                     "L2",
                     page,
-                    f"claim {claim_id}: an anchor takes path, sha256 and optional lines only",
+                    f"claim {claim_id}: an anchor takes path, sha256 and optional lines and snippet_sha256 only",
                 )
             )
             continue
@@ -270,7 +276,23 @@ def _anchors(value, page, claim_id, issues):
                 )
             )
             continue
-        out.append({"path": path, "sha256": sha, "lines": lines})
+        snippet = raw.get("snippet_sha256")
+        if snippet is not None and (
+            lines is None
+            or not isinstance(snippet, str)
+            or not SHA256.fullmatch(snippet)
+        ):
+            issues.append(
+                issue(
+                    "L2",
+                    page,
+                    f"claim {claim_id}: snippet_sha256 needs lines and 64 lowercase hex characters",
+                )
+            )
+            continue
+        out.append(
+            {"path": path, "sha256": sha, "lines": lines, "snippet_sha256": snippet}
+        )
     return out
 
 
@@ -629,56 +651,93 @@ def _valid_timestamp(value):
     return True
 
 
+def snippet_digest(lines):
+    """sha256 of anchored lines: line endings normalised, joined with newlines."""
+    return hashlib.sha256(b"\n".join(lines)).hexdigest()
+
+
+def locate(lines, start, length, digest):
+    """Find a window of `length` lines hashing to digest, nearest to `start` (1-based)."""
+    if length > len(lines):
+        return None
+    positions = sorted(
+        range(len(lines) - length + 1), key=lambda i: (abs(i + 1 - start), i)
+    )
+    for i in positions:
+        if snippet_digest(lines[i : i + length]) == digest:
+            return [i + 1, i + length]
+    return None
+
+
+def _anchor_state(page, claim, anchor, hasher, issues):
+    status, sha, line_count = hasher(anchor["path"])
+    where = f"claim {claim['id']}: {anchor['path']}"
+    lines = anchor["lines"]
+    state = {"current_sha256": sha, "line_count": line_count, "current_lines": lines}
+    if status in ("too_large", "budget_exceeded"):
+        issues.append(
+            issue("L3", page, where + f" was not hashed ({status.replace('_', ' ')})")
+        )
+        return {**state, "freshness": "unchecked", "current_lines": None}
+    if status != "ok":
+        issues.append(issue("L3", page, where + f" is {status.replace('_', ' ')}"))
+        return {**state, "freshness": "missing", "current_lines": None}
+    if lines and lines[1] > line_count and sha == anchor["sha256"]:
+        issues.append(issue("L5", page, where + f" has {line_count} lines"))
+        return {**state, "freshness": "stale"}
+    snippet = anchor["snippet_sha256"]
+    if sha == anchor["sha256"]:
+        if (
+            snippet
+            and snippet_digest(hasher.lines(anchor["path"])[lines[0] - 1 : lines[1]])
+            != snippet
+        ):
+            issues.append(
+                issue(
+                    "L5",
+                    page,
+                    where + " snippet_sha256 does not match the anchored lines",
+                )
+            )
+        return {**state, "freshness": "current"}
+    found = (
+        locate(hasher.lines(anchor["path"]), lines[0], lines[1] - lines[0] + 1, snippet)
+        if snippet
+        else None
+    )
+    if found is None:
+        issues.append(issue("L4", page, where + " changed since the claim was written"))
+        return {**state, "freshness": "stale", "current_lines": None}
+    moved = "" if found == lines else f", now at lines {found[0]}-{found[1]}"
+    issues.append(
+        issue(
+            "L4",
+            page,
+            where
+            + f" changed elsewhere; the anchored lines are unchanged{moved}. Refresh the anchor.",
+            level="warning",
+        )
+    )
+    return {**state, "freshness": "current", "current_lines": found}
+
+
 def anchor_states(pages, hasher):
     """Compare every anchor with the current file. Returns (states, issues).
 
-    states maps (page id, claim id, path) to {"freshness", "current_sha256", "line_count"}, where
-    freshness is current | stale | missing | unchecked. hasher(path) returns
-    (status, sha256, line_count) with status ok | missing | symlink | too_large | unreadable.
+    states maps (page id, claim id, path) to {"freshness", "current_sha256", "line_count",
+    "current_lines"}, where freshness is current | stale | missing | unchecked. An anchor whose
+    file changed stays current when its snippet_sha256 still matches the anchored lines, at the
+    same or a nearby position (current_lines says where). hasher(path) returns
+    (status, sha256, line_count); hasher.lines(path) returns the file's normalised lines.
     """
     states = {}
-    issues = []
+    issues: list[dict] = []
     for page in pages:
         for claim in page["claims"]:
             for anchor in claim["anchors"]:
-                status, sha, line_count = hasher(anchor["path"])
-                where = f"claim {claim['id']}: {anchor['path']}"
-                if status == "ok":
-                    freshness = "current" if sha == anchor["sha256"] else "stale"
-                    if freshness == "stale":
-                        issues.append(
-                            issue(
-                                "L4",
-                                page["id"],
-                                where + " changed since the claim was written",
-                            )
-                        )
-                    elif anchor["lines"] and anchor["lines"][1] > line_count:
-                        freshness = "stale"
-                        issues.append(
-                            issue("L5", page["id"], where + f" has {line_count} lines")
-                        )
-                elif status in ("too_large", "budget_exceeded"):
-                    freshness = "unchecked"
-                    issues.append(
-                        issue(
-                            "L3",
-                            page["id"],
-                            where + f" was not hashed ({status.replace('_', ' ')})",
-                        )
-                    )
-                else:
-                    freshness = "missing"
-                    issues.append(
-                        issue(
-                            "L3", page["id"], where + f" is {status.replace('_', ' ')}"
-                        )
-                    )
-                states[(page["id"], claim["id"], anchor["path"])] = {
-                    "freshness": freshness,
-                    "current_sha256": sha,
-                    "line_count": line_count,
-                }
+                states[(page["id"], claim["id"], anchor["path"])] = _anchor_state(
+                    page["id"], claim, anchor, hasher, issues
+                )
     return states, issues
 
 

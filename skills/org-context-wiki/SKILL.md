@@ -33,7 +33,8 @@ Run this at the end of mapping a project, after `project_card`,
    `project_id`. Update an existing page rather than creating a near-duplicate.
 2. **Write only what you read in this session.** For every fact, run
    `org-context wiki anchor <root> <path> [--lines START END]` and paste the
-   path, sha256 and lines into the claim. Never type a hash yourself. Point
+   path, sha256, lines and snippet_sha256 into the claim. The snippet hash
+   keeps the claim current when other parts of the file change. Never type a hash yourself. Point
    `lines` at the smallest range that proves the claim. The consumer reads
    exactly that range.
 3. **Choose the claim kind honestly.** Use `declares` for a manifest or config,
@@ -66,7 +67,10 @@ Run this at the end of mapping a project, after `project_card`,
 
 ### Refresh mode (stale anchors)
 
-`wiki lint` reports L4 for each anchor whose file changed. For each one:
+`wiki lint` reports an L4 **warning** when a file changed but the anchored
+lines did not (possibly at a new position): refresh the anchor at the reported
+lines. It reports an L4 **error** when the anchored content itself changed. For
+each error:
 re-read the file range. If the claim still holds, run `wiki anchor` again,
 update the hash and log `refresh-anchors`. If it no longer holds, rewrite or
 delete the claim and log `update`. **Never refresh a hash without re-reading
@@ -90,15 +94,18 @@ project. The server must run with `--wiki`.
    `missing`), then by `query_tokens_matched`. An empty result carries
    `empty_result`, and it never means that nobody built it.
 2. **Open the page.** Call `get_wiki_page`. Read `trust` first: `reviewed` is
-   always false, and `commit_differs` means the page was written at an older
-   commit than the scan.
+   always false, and `claims` counts claims by freshness. A page written at an
+   older commit is normal: anchor freshness, not the commit, says whether a
+   claim still holds.
 3. **Read the sources, not just the summary.** Open the files in `read_next`
-   (current anchors come first, with line ranges) from `location.scan_root`
+   (current anchors come first, with merged line ranges; `whole_file` when a
+   claim anchors the whole file) from `location.scan_root`
    in approved local paths, or through `read_evidence` when an `evidence_id` is
    given. Claims tell you where to look. The files are the evidence.
 4. **Treat stale or missing claims as leads.** Verify them against the file
    before you use them. A reuse step with `verify_first: true` cites a claim
-   that is not current, or no claim at all.
+   that is not current. A step with `anchored: false` is the author's guidance
+   with no evidence behind it: weigh it as advice.
 5. **Plan with `reuse_steps` and Unknowns.** Map each step to your project:
    `reuse` and `adapt` steps point at code to copy, `create` steps are new
    work, and `verify` and `approval_required` steps go to the user. Every item

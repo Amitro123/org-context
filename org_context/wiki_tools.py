@@ -33,7 +33,7 @@ GUIDANCE = [
     "Read the files in read_next before relying on a claim; claims summarise them, they do not replace them.",
     "A stale or missing claim is a lead, not a fact: re-read the file in the source project and check it still holds.",
     "## Unknowns lists what the author could not establish (for example deployment, secrets, runtime configuration); resolve those in your own project.",
-    "reuse_steps classify the work for your project: reuse, adapt, create, verify, approval_required. A step whose claims are not current needs verification first.",
+    "reuse_steps classify the work for your project: reuse, adapt, create, verify, approval_required. verify_first marks a step whose claims are not current; anchored: false marks author guidance with no evidence behind it.",
     "related_pages are declared by the author, not verified relationships.",
 ]
 
@@ -168,20 +168,83 @@ _PAGE_SELECT = (
 )
 
 
-def _tokens(text):
-    return list(dict.fromkeys(t for t in _TOKEN.findall(text.lower()) if len(t) > 1))[
-        :MAX_QUERY_TOKENS
+# Filler words that would dilute query_tokens_matched; only applied to the query, not to pages.
+STOPWORDS = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "can",
+        "do",
+        "does",
+        "for",
+        "from",
+        "has",
+        "have",
+        "how",
+        "i",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "my",
+        "of",
+        "on",
+        "or",
+        "our",
+        "that",
+        "the",
+        "their",
+        "this",
+        "to",
+        "use",
+        "used",
+        "uses",
+        "using",
+        "we",
+        "what",
+        "when",
+        "where",
+        "which",
+        "with",
+        "you",
+        "your",
     ]
+)
+
+
+def _tokens(text, *, query=False):
+    words = (t for t in _TOKEN.findall(text.lower()) if len(t) > 1)
+    if query:
+        words = (t for t in words if t not in STOPWORDS)
+    return list(dict.fromkeys(words))[:MAX_QUERY_TOKENS]
+
+
+def _merge_ranges(ranges):
+    """Sort line ranges and merge overlapping or adjacent ones, so each file is read once."""
+    merged: list[list[int]] = []
+    for start, end in sorted(ranges):
+        if merged and start <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return merged
 
 
 def search_wiki(context: Any, args: dict[str, Any]) -> dict[str, Any]:
     _check_args(args, SEARCH_TOOL)
     if not available(context):
         return _not_available()
-    tokens = _tokens(args["query"])
+    tokens = _tokens(args["query"], query=True)
     if not tokens:
         raise ValueError(
-            "query needs at least one word of two or more letters or digits"
+            "query needs at least one non-filler word of two or more letters or digits"
         )
     offset = args.get("offset", 0)
     limit = args.get("limit", 10)
@@ -281,6 +344,22 @@ def search_wiki(context: Any, args: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _lines(anchor):
+    """Where to read: located lines when the snippet was found, else where they were written."""
+    written = (
+        [anchor["line_start"], anchor["line_end"]] if anchor["line_start"] else None
+    )
+    if anchor["current_line_start"]:
+        current = [anchor["current_line_start"], anchor["current_line_end"]]
+        return {
+            "lines": current,
+            "lines_basis": "located_at_scan",
+            "lines_when_written": written,
+        }
+    basis = "when_written; re-locate in the current file" if written else "whole_file"
+    return {"lines": written, "lines_basis": basis, "lines_when_written": written}
+
+
 def _fence(page_id, body):
     sanitized, stripped = _sanitize_chunk(body)
     return (
@@ -345,9 +424,7 @@ def get_wiki_page(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             anchors = [
                 {
                     "path": a["path"],
-                    "lines": [a["line_start"], a["line_end"]]
-                    if a["line_start"]
-                    else None,
+                    **_lines(a),
                     "freshness": a["freshness"],
                     "sha256_when_written": a["sha256"],
                     "evidence_id": evidence.get(a["path"]),
@@ -391,8 +468,9 @@ def get_wiki_page(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         reuse_steps.append(
             {
                 **step,
+                "anchored": freshness is not None,
                 "claims_freshness": freshness,
-                "verify_first": freshness is None or freshness != "current",
+                "verify_first": freshness is not None and freshness != "current",
             }
         )
     files: dict[str, dict[str, Any]] = {}
@@ -404,13 +482,16 @@ def get_wiki_page(context: Any, args: dict[str, Any]) -> dict[str, Any]:
                     "path": anchor["path"],
                     "freshness": anchor["freshness"],
                     "lines": [],
+                    "whole_file": False,
                     "claims": [],
                     "evidence_id": anchor["evidence_id"],
                 },
             )
             entry["freshness"] = wf.worst([entry["freshness"], anchor["freshness"]])
-            if anchor["lines"] and anchor["lines"] not in entry["lines"]:
-                entry["lines"].append(anchor["lines"])
+            if anchor["lines"]:
+                entry["lines"] = _merge_ranges(entry["lines"] + [anchor["lines"]])
+            else:
+                entry["whole_file"] = True
             entry["claims"].append(claim["id"])
     read_next = sorted(
         files.values(),
@@ -426,7 +507,7 @@ def get_wiki_page(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         "freshness_basis": FRESHNESS_BASIS,
         "written_at_commit": row["source_commit"],
         "scanned_commit": row["commit_sha"],
-        "commit_differs": row["source_commit"] not in ("unknown", row["commit_sha"]),
+        "commit_note": "A newer scanned commit is normal; anchor freshness, not the commit, says whether claims still hold.",
     }
     return {
         "status": "ok",

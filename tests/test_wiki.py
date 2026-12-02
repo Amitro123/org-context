@@ -189,6 +189,10 @@ class YamlSubsetTests(unittest.TestCase):
             },
         )
         self.assertEqual(parse_yaml("\n# only comments\n"), {})
+        self.assertEqual(
+            parse_yaml("a: the server's tools # note\nb: [it's, 'x, y']\n"),
+            {"a": "the server's tools", "b": ["it's", "x, y"]},
+        )
 
     def test_rejected_constructs_name_the_line(self):
         cases = {
@@ -732,6 +736,97 @@ class AnchorTests(WikiRepo):
             builtins.open = original
 
 
+class SnippetRelocationTests(WikiRepo):
+    """A claim about lines 4-6 must not go stale because line 1 changed."""
+
+    def setUp(self):
+        super().setUp()
+        anchored = wiki_fs.anchor(self.root, "src/upload.py", [4, 6])
+        self.snippet = anchored["snippet_sha256"]
+        claims = f"""  - id: uploads
+    kind: invokes
+    statement: upload() sends each batch through client.send().
+    anchors:
+      - path: src/upload.py
+        sha256: {anchored["sha256"]}
+        lines: [4, 6]
+        snippet_sha256: {self.snippet}
+"""
+        self.set_page(
+            page(
+                claims=claims, body="\n## Facts\n\n- Sends per batch [claim:uploads].\n"
+            )
+        )
+        self.build()
+
+    def states(self):
+        result = self.lint()
+        return result, result["anchors"]
+
+    def test_anchor_prints_snippet_hash(self):
+        expected = hashlib.sha256(
+            b"\n".join(UPLOAD.encode().split(b"\n")[3:6])
+        ).hexdigest()
+        self.assertEqual(self.snippet, expected)
+        self.assertIsNone(wiki_fs.anchor(self.root, "src/upload.py")["snippet_sha256"])
+
+    def test_unrelated_edit_keeps_claim_current_with_a_warning(self):
+        self.write("src/upload.py", UPLOAD + "\n# trailing note\n")
+        result, anchors = self.states()
+        self.assertTrue(result["ok"], result["errors"])
+        self.assertEqual(anchors["current"], 1)
+        self.assertTrue(
+            any(
+                w["rule"] == "L4" and "unchanged" in w["detail"]
+                for w in result["warnings"]
+            )
+        )
+
+    def test_shifted_lines_are_located_and_served(self):
+        self.write("src/upload.py", "# header\n# more\n" + UPLOAD)
+        result, anchors = self.states()
+        self.assertEqual(anchors["current"], 1)
+        self.assertIn("now at lines 6-8", json.dumps(result["warnings"]))
+        db_path = str(self.base / "inv.sqlite")
+        db = cli.connect(db_path)
+        pid = cli.scan(db, self.root)["project_id"]
+        db.close()
+        context = Context(db_path)
+        self.addCleanup(context.close)
+        served = wiki_tools.get_wiki_page(
+            context, {"project_id": pid, "page_id": "capabilities/record-batching"}
+        )
+        anchor = served["claims"][0]["anchors"][0]
+        self.assertEqual(anchor["lines"], [6, 8])
+        self.assertEqual(anchor["lines_basis"], "located_at_scan")
+        self.assertEqual(anchor["lines_when_written"], [4, 6])
+        self.assertEqual(served["read_next"][0]["lines"], [[6, 8]])
+
+    def test_edited_lines_go_stale(self):
+        self.write(
+            "src/upload.py", UPLOAD.replace("client.send(chunk)", "client.post(chunk)")
+        )
+        result, anchors = self.states()
+        self.assertEqual(anchors["stale"], 1)
+        self.assertIn("L4", {e["rule"] for e in result["errors"]})
+
+    def test_crlf_checkout_matches_the_same_snippet(self):
+        self.write("src/upload.py", UPLOAD.replace("\n", "\r\n"))
+        _, anchors = self.states()
+        self.assertEqual(anchors["current"], 1)
+
+    def test_bad_snippet_declarations(self):
+        text = (
+            self.root / ".org-context/wiki/capabilities/record-batching.md"
+        ).read_text()
+        self.set_page(text.replace(self.snippet, "0" * 64))
+        self.assertIn("L5", self.rules())
+        self.set_page(text.replace("        lines: [4, 6]\n", ""))
+        self.assertIn("L2", self.rules())
+        self.assertIsNone(wiki_format.locate([b"a"], 1, 2, self.snippet))
+        self.assertEqual(wiki_fs.Hasher(self.root).lines("src/missing.py"), [])
+
+
 class ScanAndMcpTests(WikiRepo):
     def setUp(self):
         super().setUp()
@@ -877,6 +972,10 @@ class ScanAndMcpTests(WikiRepo):
         session = self.session(wiki=True)
         found = self.call(session, "search_wiki", {"query": "batched upload client"})
         self.assertEqual(found["results"][0]["page_id"], "blueprints/batched-upload")
+        self.assertEqual(found["query_tokens"], ["batched", "upload", "client"])
+        self.assertIn(
+            "error", self.call(session, "search_wiki", {"query": "how to use it"})
+        )
         top = found["results"][0]
         self.assertTrue(top["derived"])
         self.assertEqual(top["claims"]["total"], 1)
@@ -944,7 +1043,8 @@ class ScanAndMcpTests(WikiRepo):
         steps = {s["action"]: s for s in result["reuse_steps"]}
         self.assertTrue(steps["reuse"]["verify_first"])
         self.assertEqual(steps["reuse"]["claims_freshness"], "stale")
-        self.assertTrue(steps["create"]["verify_first"])
+        self.assertFalse(steps["create"]["verify_first"])
+        self.assertFalse(steps["create"]["anchored"])
         self.assertTrue(result["unknowns_section_present"])
         related = {r["ref"]: r for r in result["related_pages"]}
         self.assertEqual(

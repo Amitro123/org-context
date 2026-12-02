@@ -27,6 +27,7 @@ SCHEMA = (
       project_id TEXT NOT NULL REFERENCES projects(id), page_id TEXT NOT NULL,
       claim_id TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL,
       line_start INTEGER, line_end INTEGER, current_sha256 TEXT, freshness TEXT NOT NULL,
+      current_line_start INTEGER, current_line_end INTEGER,
       PRIMARY KEY(project_id, page_id, claim_id, path))""",
     """CREATE TABLE IF NOT EXISTS wiki_log(
       project_id TEXT NOT NULL REFERENCES projects(id), seq INTEGER NOT NULL,
@@ -59,6 +60,7 @@ def collect(root):
                 state = states[(page["id"], claim["id"], anchor["path"])]
                 values.append(state["freshness"])
                 lines = anchor["lines"] or [None, None]
+                current = state["current_lines"] or [None, None]
                 anchor_rows.append(
                     (
                         page["id"],
@@ -69,6 +71,8 @@ def collect(root):
                         lines[1],
                         state["current_sha256"],
                         state["freshness"],
+                        current[0],
+                        current[1],
                     )
                 )
             claim_freshness.append(wf.worst(values))

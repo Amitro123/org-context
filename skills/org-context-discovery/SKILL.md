@@ -40,7 +40,12 @@ budget. This skill does not change permissions or enable evidence-body access.
      `evidence_limit` is at most 20, and `evidence_kind` filters evidence only:
      dependencies are the card's root `dependencies` array, not an evidence kind.
      `get_reference_blueprint` takes `project_id` only and returns
-     `not_available` for a scanned project, which is expected.
+     `not_available` for a scanned project, which is expected, unless the
+     server runs with `--wiki` and the project has blueprint pages.
+   - **“Has another project already built X?”** When the server runs with
+     `--wiki`, call `search_wiki` and follow the `org-context-wiki` skill
+     (consumer mode): wiki pages are agent-written and unreviewed, so read the
+     anchored files they point to before relying on them.
    - **Reading workflow evidence.** An empty `references` list in
      `workflow_declarations` means only that no template or repository
      reference was declared in a supported position. It never means the

@@ -21,6 +21,12 @@ class YamlSubsetError(ValueError):
         self.detail = message
 
 
+def _opens_quote(text, i):
+    """A quote opens a quoted scalar only at the start of a value, as in YAML; "it's" is plain."""
+    before = text[:i].rstrip(" ")
+    return not before or before[-1] in ",["
+
+
 def _strip_comment(text, line):
     """Drop a trailing ' #' comment that is outside quotes."""
     quote = None
@@ -33,7 +39,7 @@ def _strip_comment(text, line):
         if quote:
             if ch == quote:
                 quote = None
-        elif ch in "\"'":
+        elif ch in "\"'" and _opens_quote(text, i):
             quote = ch
         elif ch == "#" and (i == 0 or text[i - 1] in " \t"):
             return text[:i].rstrip()
@@ -103,7 +109,7 @@ def _split_flow(body, line):
         if quote:
             if ch == quote:
                 quote = None
-        elif ch in "\"'":
+        elif ch in "\"'" and _opens_quote(body, i):
             quote = ch
         elif ch == ",":
             items.append("".join(current))

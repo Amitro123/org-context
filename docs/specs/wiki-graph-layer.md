@@ -1,6 +1,6 @@
 # Spec: Agent-maintained project wiki and context graph
 
-Status: draft for implementation. Owner decision recorded: pages are written and
+Status: implemented; see section 11 for changes made during implementation. Owner decision recorded: pages are written and
 published by an agent with **no human review gate**; correctness is enforced by a
 deterministic validator and by read-time freshness checks, never by trust in the text.
 
@@ -256,3 +256,44 @@ document, update or refresh a project's context wiki. Steps the skill prescribes
 3. Scanner ingestion and tables (A4, A5, A9).
 4. MCP tools behind `--wiki` (A6–A8).
 5. Skill and docs (A11), and a dogfood wiki for this repository as the first real example.
+
+## 11. Amendments made during implementation
+
+These came from building the feature and then using it as a consuming agent on this
+repository's own wiki. [WIKI_LAYER.md](../WIKI_LAYER.md) describes the result.
+
+- **Storage.** Pages are stored in `wiki_pages` and companion tables, not as a `wiki_page`
+  evidence kind. Adding an evidence kind would have changed `project_card`'s input schema for
+  every session. Results without `--wiki` stay identical. The only change without a wiki is
+  that the `scan` CLI output gains `wiki_page_count: 0`.
+- **Coverage.** Invalid pages are reported in `coverage.wiki.invalid_pages` with their rules,
+  together with anchor counts, `index_and_graph_current` and non-structural issues, rather than
+  in `omitted_declarations`. The `coverage.wiki` key exists only when the root has a wiki.
+- **Structural and freshness rules.** At scan time only L1, L2, L6, L7, L8 and L12 make a page
+  invalid. Anchor state (L3 file state, L4, L5) becomes freshness, and L9 and L10 are reported
+  as issues without dropping pages.
+- **Snippet anchors.** `wiki anchor --lines` also prints `snippet_sha256`, the hash of the
+  anchored lines with CRLF normalised. If the file hash changed but the snippet is found (at
+  the same place or the nearest moved position), the claim stays `current`, lint emits an L4
+  *warning*, and consumers get the located lines. Without this, any edit anywhere in a file
+  made all of its claims stale, and the freshness signal stopped meaning anything.
+- **Facts.** `## Facts` is a bullet list. Each bullet, with its continuation lines, must cite a
+  claim. Sentence splitting was dropped as unreliable.
+- **Reuse steps.** Optional frontmatter `reuse_steps` (`reuse | adapt | create | verify |
+  approval_required`, citing claims) carries the Phase 3 component classification. Blueprints
+  need at least one step and a `## Unknowns` section.
+- **Consumer fields** in `get_wiki_page`:
+  - `trust`: `reviewed: false`, claim counts and the freshness basis.
+  - `read_next`: files ordered current first, with merged line ranges and `whole_file`.
+  - Per-anchor `lines`, `lines_basis` and `lines_when_written`.
+  - Per-step `anchored`, `claims_freshness` and `verify_first`.
+  - `related_pages` resolved across projects by project name, plus `guidance`.
+
+  A `commit_differs` flag was dropped because it was true after every commit even when every
+  anchor was current.
+- **Search.** Filler words are dropped from the query before matching, so
+  `query_tokens_matched` reflects content words. `capability_id` is an exact filter.
+- **YAML subset.** A quote opens a quoted value only at the start of a value or list item, so
+  `the server's tools` is a plain value, as in YAML.
+- **Links table.** `wiki_links` was not needed: related pages and capability ids are stored on
+  the page row.
