@@ -5,6 +5,10 @@ usually in another project, can pull that wiki through MCP when it needs to buil
 similar. No human reviews the pages. A deterministic linter is the gate, and freshness is
 computed from file hashes, not asserted by the author.
 
+Upkeep is one command, `org-context wiki fix <root>`. It does all the bookkeeping and
+returns only what needs judgment. A code change never fails the build: it either is
+followed automatically (the code moved) or becomes a review item (the code changed).
+
 Design and acceptance criteria: [spec](specs/wiki-graph-layer.md). Agent instructions:
 [`skills/org-context-wiki/SKILL.md`](../skills/org-context-wiki/SKILL.md). Example: this
 repository's own [`.org-context/wiki`](../.org-context/wiki/index.md).
@@ -25,20 +29,21 @@ repository's own [`.org-context/wiki`](../.org-context/wiki/index.md).
 
 ## A page
 
-Frontmatter (a strict YAML subset: no anchors, no multi-line strings, no flow mappings):
+What the author writes (a strict YAML subset: no anchors, no multi-line strings, no flow
+mappings). Everything marked *fix* is filled in by `wiki fix`:
 
 ```yaml
 ---
-id: capabilities/record-batching
+id: capabilities/record-batching # fix: from the path
 title: Record batching
-page_type: capability            # capability | component | integration | blueprint
+page_type: capability            # fix: from the folder (capability | component | integration | blueprint)
 summary: Splits records into fixed-size batches before upload.
 tags: [batching, upload]
 related_pages: [components/uploader, other-repo:capabilities/token-export]
 capability_ids: [usage-export]   # optional ids from org-context.manifest.json
-source_commit: unknown           # HEAD when written, or "unknown"
-generated_at: 2026-12-02T10:00:00Z
-generator: org-context-wiki@1
+source_commit: <HEAD>            # fix
+generated_at: 2026-12-02T10:00:00Z # fix
+generator: org-context-wiki@1    # fix
 reuse_steps:                     # required for blueprints
   - action: reuse                # reuse | adapt | create | verify | approval_required
     step: Copy batch() as is.
@@ -47,11 +52,11 @@ claims:
   - id: batch-size
     kind: implements             # declares | implements | configures | depends_on | documents | invokes
     statement: batch() splits a record list into chunks of 50.
-    anchors:                     # paste the output of `org-context wiki anchor`
+    anchors:
       - path: src/batch.py
-        sha256: <file sha256>
         lines: [1, 2]
-        snippet_sha256: <sha256 of lines 1-2>
+        sha256: <file sha256>                 # fix
+        snippet_sha256: <sha256 of lines 1-2> # fix
 ---
 ```
 
@@ -62,29 +67,58 @@ fact: "X is not used" fails lint, so open questions go under `## Unknowns`.
 ## Commands
 
 ```sh
-org-context wiki anchor <root> <path> [--lines START END]   # path, sha256, lines, snippet_sha256
-org-context wiki build <root>                               # writes index.md and graph.json
-org-context wiki lint <root>                                # exit 0 only when every rule passes
+org-context wiki fix <root>                                 # the one command authors run
+org-context wiki fix <root> --confirm <page-id>#<claim-id>  # after re-reading changed code
+org-context wiki lint <root>                                # read-only check; CI runs this
 org-context --db inventory.sqlite scan <root>               # ingests valid pages
 python -m org_context.mcp_server --db inventory.sqlite --wiki
 ```
 
-The `wiki` commands need no database, make no network calls and write only `index.md` and
-`graph.json`. Every lint error names a rule and carries a `fix` hint:
+`wiki anchor` (print one anchor) and `wiki build` (index and graph only) remain for
+scripting. The `wiki` commands need no database and make no network calls. `fix` writes only
+under `.org-context/`: pages it completes, `log.md`, `index.md` and `graph.json`. It rewrites
+a page's frontmatter in canonical form only when it changes that page, which drops YAML
+comments there; the body is never touched.
+
+### What `wiki fix` does by itself
+
+| Situation | Action | Log entry |
+|---|---|---|
+| New page or claim without hashes | fill `id`, `page_type`, `generator`, seal anchors | `create` / `update` |
+| Anchored lines moved, or the file changed elsewhere | update `lines` and `sha256` (snippet hash proves the text is identical) | `refresh-anchors` |
+| Author changed `lines` or the text of a page | reseal, restamp `generated_at` and `source_commit` | `update` |
+| Page file deleted | nothing to do | `delete` |
+| Index or graph out of date | rebuild | none |
+| Anchored text changed | **nothing**: returned as a `review` item with a ready `--confirm` command | after confirm: `update` |
+
+Changes are detected against `content_sha256` in `graph.json`, which covers what the author
+wrote and leaves out bookkeeping, so moved code never counts as an edit.
+
+### Report levels
+
+`fix` and `lint` sort findings into three lists. Only `errors` fail (exit 1):
+
+- `errors`: the author wrote something invalid. Each finding names a rule and a fix.
+- `review`: code under a claim changed or disappeared. Each item has the statement, file,
+  lines as written and the command to run. Never blocking.
+- `warnings`: drift that `wiki fix` closes (log, index, graph), dangling links, unhashed
+  large files.
+
+Rules:
 
 | Rule | Checks |
 |---|---|
 | L1 | frontmatter parses; required keys, enums; `id` matches the path |
 | L2 | claims: ids, kind, statement length, 1..10 anchors |
-| L3 | anchor path inside the root, not under `.org-context/`, no symlink, file exists |
-| L4 | anchored content unchanged (an error when stale; a warning when only other lines changed) |
+| L3 | anchor path inside the root, not under `.org-context/`, no symlink; a missing file is a review item |
+| L4 | anchored content unchanged (a review item when it changed; moved lines are fixed) |
 | L5 | `lines` within the file; `snippet_sha256` matches the lines |
 | L6 | every Facts bullet and reuse step cites existing claims |
 | L7 | allowed sections only, in order; size limits |
 | L8 | no absence claims |
-| L9 | `related_pages` resolve (same project) or are `<project>:<page-id>` |
-| L10 | `log.md` format; each page logged no earlier than its `generated_at` |
-| L11 | `index.md` and `graph.json` up to date |
+| L9 | `related_pages` resolve (same project, a warning) or are `<project>:<page-id>` |
+| L10 | `log.md` format and coverage (a warning; `fix` appends entries) |
+| L11 | `index.md` and `graph.json` up to date (a warning; `fix` rebuilds) |
 | L12 | no bidi, zero-width or control characters; no MCP fence markers |
 
 ## Freshness

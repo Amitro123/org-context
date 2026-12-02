@@ -118,7 +118,9 @@ Governance/Security/Eval gate or a production dependency.
 At the end of mapping a project, an agent can leave a wiki in `<root>/.org-context/`. It
 holds capability, component, integration and blueprint pages, in which every fact is a
 claim anchored to a file by SHA-256, plus `log.md`, a generated `index.md` and `graph.json`.
-`org-context wiki lint` is the only gate, since no human reviews the pages. Scanning ingests
+No human reviews the pages. `org-context wiki fix` does all the bookkeeping (hashes, moved
+code, timestamps, log, index, graph) and returns only authoring errors and claims whose code
+changed. `wiki lint` runs in CI and fails only on authoring errors. Scanning ingests
 valid pages and marks each claim `current`, `stale`, `missing` or `unchecked` against the
 working tree. With `--wiki`, the MCP server adds `search_wiki` and `get_wiki_page`, so an
 agent in another project can find a blueprint, see what to read, what to reuse and what is

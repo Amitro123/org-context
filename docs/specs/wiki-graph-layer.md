@@ -297,3 +297,29 @@ repository's own wiki. [WIKI_LAYER.md](../WIKI_LAYER.md) describes the result.
   `the server's tools` is a plain value, as in YAML.
 - **Links table.** `wiki_links` was not needed: related pages and capability ids are stored on
   the page row.
+
+## 12. Low-maintenance upkeep (`wiki fix`)
+
+After the first version, keeping a wiki valid took manual work. The author pasted hashes,
+stamped times and commits, wrote log lines and rebuilt the index and graph. Any code edit
+under an anchor failed lint, so someone had to work out what broke. The upkeep was
+redesigned around one rule: **automate everything provable; return only judgment calls.**
+
+- `org-context wiki fix <root> [--confirm <page-id>#<claim-id> ...]` seals unhashed
+  anchors and follows moved lines (the snippet hash proves the text is identical). It fills
+  `id`, `page_type`, `generator`, `generated_at` and `source_commit`, appends `create`,
+  `update`, `refresh-anchors` and `delete` log entries, and rebuilds `index.md` and
+  `graph.json`. A second run with no changes does nothing.
+- Edits are detected through `content_sha256` on each `Page` node in `graph.json`. The digest
+  covers the author's content and leaves out bookkeeping and line numbers of
+  snippet-anchored claims. A graph written before digests existed is treated as having no
+  record, and the log decides instead.
+- Findings now come in three levels:
+  - `error`: authoring problems. Only these make `fix` and `lint` exit 1.
+  - `review`: a claim whose anchored text changed or whose file is gone, returned with the
+    statement, path, lines as written and a ready `--confirm` command.
+  - `warning`: L9 dangling links, L10 and L11 bookkeeping, unhashed large files.
+- The only way a changed claim becomes current again is `--confirm`, an explicit statement
+  that someone re-read the code. `fix` never re-seals changed text on its own.
+- CI runs `wiki lint .`, which a code change can never fail.
+- Authors no longer need `wiki anchor` or `wiki build`. Both remain for scripting.

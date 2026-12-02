@@ -96,6 +96,10 @@ _BIDI = frozenset(
     ]
 )
 
+# Keys 'wiki fix' fills in, so an author never writes them by hand.
+FIXABLE_KEYS = frozenset(
+    ["id", "page_type", "source_commit", "generated_at", "generator"]
+)
 FRONTMATTER_KEYS = {
     "id": True,
     "title": True,
@@ -119,19 +123,19 @@ RULES = {
     ),
     "L2": (
         "claims: unique ids, kind, statement length, 1..10 anchors each",
-        "Each claim needs id, kind, statement (<=300 chars) and anchors from 'org-context wiki anchor'.",
+        "Each claim needs id, kind, statement (<=300 chars) and anchors with path and lines; 'org-context wiki fix' fills the hashes.",
     ),
     "L3": (
         "anchor path: relative, inside the root, not under .org-context/, not a symlink, file exists",
-        "Anchor a real repository file. Re-run 'org-context wiki anchor <root> <path>'.",
+        "Anchor a real repository file. If the file was moved or deleted, re-read where the code went and update or delete the claim.",
     ),
     "L4": (
-        "anchor sha256 equals the current file hash",
-        "Re-read the file. If the claim still holds, refresh the anchor with 'org-context wiki anchor' and log 'refresh-anchors'; otherwise rewrite or delete the claim.",
+        "anchored content is unchanged (moved lines are refreshed by 'wiki fix')",
+        "Re-read the anchored lines. If the claim still holds, run 'org-context wiki fix <root> --confirm <page-id>#<claim-id>'; otherwise edit or delete the claim and run 'wiki fix'.",
     ),
     "L5": (
-        "anchor lines lie within the file",
-        "Re-read the file and correct 'lines' (1-based, inclusive).",
+        "anchor lines lie within the file and match snippet_sha256",
+        "Correct 'lines' (1-based, inclusive), then run 'org-context wiki fix <root>' to reseal the anchor.",
     ),
     "L6": (
         "body claim markers: every ## Facts bullet carries [claim:<id>] and every marker exists",
@@ -151,11 +155,11 @@ RULES = {
     ),
     "L10": (
         "log.md format and coverage",
-        "Append '- <UTC time> | <create|update|refresh-anchors|delete> | <page-id> | <generator> | <commit|unknown>' for every page change.",
+        "Run 'org-context wiki fix <root>'. It appends log entries for changed pages.",
     ),
     "L11": (
         "index.md and graph.json are up to date",
-        "Run 'org-context wiki build <root>'.",
+        "Run 'org-context wiki fix <root>'.",
     ),
     "L12": (
         "no control characters or MCP fence markers",
@@ -168,6 +172,22 @@ STRUCTURAL_RULES = frozenset(["L1", "L2", "L6", "L7", "L8", "L12"])
 
 def issue(rule, page, detail, *, level="error"):
     return {"rule": rule, "page": page, "detail": detail, "level": level}
+
+
+def review(rule, page, claim, anchor, detail):
+    """A claim whose anchored code changed: only a reader can say whether it still holds."""
+    return {
+        **issue(rule, page, detail, level="review"),
+        "claim": claim["id"],
+        "statement": claim["statement"],
+        "path": anchor["path"],
+        "lines_when_written": anchor["lines"],
+        "next_step": (
+            "Re-read the anchored code. If the claim still holds: "
+            f"org-context wiki fix <root> --confirm {page}#{claim['id']}. "
+            "Otherwise edit or delete the claim, then run org-context wiki fix <root>."
+        ),
+    }
 
 
 def _hidden_characters(text):
@@ -252,6 +272,15 @@ def _anchors(value, page, claim_id, issues):
             )
             continue
         sha = raw.get("sha256")
+        if sha is None:
+            issues.append(
+                issue(
+                    "L2",
+                    page,
+                    f"claim {claim_id}: anchor {path} is not sealed yet; run 'org-context wiki fix'",
+                )
+            )
+            continue
         if not isinstance(sha, str) or not SHA256.fullmatch(sha):
             issues.append(
                 issue(
@@ -542,7 +571,8 @@ def parse_page(page_path_id, raw):
         return None, issues + [issue("L1", pid, "frontmatter " + str(exc))]
     for key, required in FRONTMATTER_KEYS.items():
         if required and key not in meta:
-            issues.append(issue("L1", pid, f"missing frontmatter key '{key}'"))
+            hint = " (run 'org-context wiki fix')" if key in FIXABLE_KEYS else ""
+            issues.append(issue("L1", pid, f"missing frontmatter key '{key}'{hint}"))
     for key in sorted(set(meta) - set(FRONTMATTER_KEYS)):
         issues.append(issue("L1", pid, f"unknown frontmatter key '{key}'"))
     if meta.get("id") != pid:
@@ -676,11 +706,18 @@ def _anchor_state(page, claim, anchor, hasher, issues):
     state = {"current_sha256": sha, "line_count": line_count, "current_lines": lines}
     if status in ("too_large", "budget_exceeded"):
         issues.append(
-            issue("L3", page, where + f" was not hashed ({status.replace('_', ' ')})")
+            issue(
+                "L3",
+                page,
+                where + f" was not hashed ({status.replace('_', ' ')})",
+                level="warning",
+            )
         )
         return {**state, "freshness": "unchecked", "current_lines": None}
     if status != "ok":
-        issues.append(issue("L3", page, where + f" is {status.replace('_', ' ')}"))
+        issues.append(
+            review("L3", page, claim, anchor, where + f" is {status.replace('_', ' ')}")
+        )
         return {**state, "freshness": "missing", "current_lines": None}
     if lines and lines[1] > line_count and sha == anchor["sha256"]:
         issues.append(issue("L5", page, where + f" has {line_count} lines"))
@@ -696,7 +733,8 @@ def _anchor_state(page, claim, anchor, hasher, issues):
                 issue(
                     "L5",
                     page,
-                    where + " snippet_sha256 does not match the anchored lines",
+                    where
+                    + " snippet_sha256 does not match the anchored lines; run 'org-context wiki fix' to reseal",
                 )
             )
         return {**state, "freshness": "current"}
@@ -706,7 +744,15 @@ def _anchor_state(page, claim, anchor, hasher, issues):
         else None
     )
     if found is None:
-        issues.append(issue("L4", page, where + " changed since the claim was written"))
+        issues.append(
+            review(
+                "L4",
+                page,
+                claim,
+                anchor,
+                where + " changed since the claim was written",
+            )
+        )
         return {**state, "freshness": "stale", "current_lines": None}
     moved = "" if found == lines else f", now at lines {found[0]}-{found[1]}"
     issues.append(
@@ -714,7 +760,7 @@ def _anchor_state(page, claim, anchor, hasher, issues):
             "L4",
             page,
             where
-            + f" changed elsewhere; the anchored lines are unchanged{moved}. Refresh the anchor.",
+            + f" changed elsewhere; the anchored lines are unchanged{moved}. 'wiki fix' refreshes it.",
             level="warning",
         )
     )
@@ -751,7 +797,12 @@ def worst(values):
 def link_issues(pages):
     ids = {p["id"] for p in pages}
     return [
-        issue("L9", page["id"], f"related page {ref} does not exist in this wiki")
+        issue(
+            "L9",
+            page["id"],
+            f"related page {ref} does not exist in this wiki",
+            level="warning",
+        )
         for page in pages
         for ref in page["related_pages"]
         if ":" not in ref and ref not in ids
@@ -841,6 +892,46 @@ def log_issues(entries, pages, page_files):
     return issues
 
 
+def content_digest(page):
+    """What the author wrote, minus bookkeeping 'wiki fix' maintains (time, commit, file hashes).
+
+    Moving anchored code keeps the digest; editing text, claims or anchored lines changes it.
+    """
+    claims = [
+        {
+            "id": c["id"],
+            "kind": c["kind"],
+            "statement": c["statement"],
+            "anchors": [
+                [a["path"], a["lines"], a["snippet_sha256"] or a["sha256"]]
+                for a in c["anchors"]
+            ],
+        }
+        for c in page["claims"]
+    ]
+    for claim in claims:
+        for anchor in claim["anchors"]:
+            if anchor[1] is not None and anchor[2]:
+                anchor[1] = None  # a snippet identifies the lines wherever they move
+    payload = {
+        k: page[k]
+        for k in (
+            "title",
+            "page_type",
+            "summary",
+            "tags",
+            "related_pages",
+            "capability_ids",
+            "reuse_steps",
+            "body",
+        )
+    }
+    payload["claims"] = claims
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+
+
 def build_index(pages):
     lines = [
         "# Context wiki index",
@@ -878,6 +969,7 @@ def build_graph(pages):
             title=p["title"],
             summary=p["summary"],
             tags=p["tags"],
+            content_sha256=content_digest(p),
         )
         for claim in p["claims"]:
             claim_node = f"claim:{p['id']}#{claim['id']}"
@@ -942,7 +1034,18 @@ def _normalized(raw):
         return None
 
 
+def _mechanical(issues):
+    """Bookkeeping drift that 'wiki fix' repairs: reported, never blocking."""
+    return [
+        {**i, "level": "warning"} if i["rule"] in ("L10", "L11") else i for i in issues
+    ]
+
+
 def generated_issues(pages, index_raw, graph_raw):
+    return _mechanical(_generated_issues(pages, index_raw, graph_raw))
+
+
+def _generated_issues(pages, index_raw, graph_raw):
     issues = []
     if _normalized(index_raw) != build_index(pages):
         issues.append(issue("L11", None, "index.md is missing or out of date"))
@@ -964,13 +1067,16 @@ def check_wiki(snapshot, hasher):
     issues += anchor_problems
     issues += link_issues(pages)
     entries, log_problems = parse_log(snapshot["log"])
-    issues += log_problems
-    issues += log_issues(entries, pages, {pid for pid, _ in snapshot["pages"]})
+    issues += _mechanical(log_problems)
+    issues += _mechanical(
+        log_issues(entries, pages, {pid for pid, _ in snapshot["pages"]})
+    )
     return pages, states, entries, issues
 
 
 def report(pages, states, issues, *, include_generated=None):
     errors = [i for i in issues if i["level"] == "error"]
+    to_review = [i for i in issues if i["level"] == "review"]
     warnings = [i for i in issues if i["level"] == "warning"]
     fired = sorted({i["rule"] for i in issues}, key=lambda r: int(r[1:]))
     counts = {k: 0 for k in FRESHNESS_ORDER}
@@ -982,6 +1088,7 @@ def report(pages, states, issues, *, include_generated=None):
         "claims": sum(len(p["claims"]) for p in pages),
         "anchors": counts,
         "errors": errors,
+        "review": to_review,
         "warnings": warnings,
         "rules": {r: {"checks": RULES[r][0], "fix": RULES[r][1]} for r in fired},
     }

@@ -228,3 +228,72 @@ def parse(text, first_line=1):
     if parser.i != len(lines):
         raise YamlSubsetError(lines[parser.i][0], "unexpected content")
     return value
+
+
+# --- Canonical writer: what 'wiki fix' uses to rewrite frontmatter. parse(dump(x)) == x. ---
+
+_PLAIN_FORBIDDEN = re.compile(
+    r"(^[\s\-?#'\"\[\]{}&*!|>%@`,])|(: )|( #)|(:$)|(\s$)|[\n\t]"
+)
+_INT_LIKE = re.compile(r"^-?[0-9]+$")
+
+
+def _plain_ok(text, *, in_flow):
+    if not text or _PLAIN_FORBIDDEN.search(text) or _INT_LIKE.fullmatch(text):
+        return False
+    return not (in_flow and any(c in text for c in ",[]"))
+
+
+def _quote(text):
+    escaped = (
+        text.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\t", "\\t")
+    )
+    return '"' + escaped + '"'
+
+
+def _scalar_out(value, *, in_flow=False):
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise TypeError("only strings, integers, lists and mappings can be written")
+    if isinstance(value, int):
+        return str(value)
+    return value if _plain_ok(value, in_flow=in_flow) else _quote(value)
+
+
+def _is_scalar_list(value):
+    return isinstance(value, list) and all(
+        not isinstance(v, (list, dict)) for v in value
+    )
+
+
+def _mapping_out(mapping, indent, out, first_prefix=None):
+    pad = " " * indent
+    for n, (key, value) in enumerate(mapping.items()):
+        lead = first_prefix if (n == 0 and first_prefix is not None) else pad
+        if isinstance(value, dict):
+            out.append(f"{lead}{key}:")
+            _mapping_out(value, indent + 2, out)
+        elif _is_scalar_list(value):
+            items = ", ".join(_scalar_out(v, in_flow=True) for v in value)
+            out.append(f"{lead}{key}: [{items}]")
+        elif isinstance(value, list):
+            out.append(f"{lead}{key}:")
+            for item in value:
+                child = " " * (indent + 2)
+                if isinstance(item, dict) and item:
+                    _mapping_out(item, indent + 4, out, first_prefix=child + "- ")
+                elif isinstance(item, list):
+                    raise TypeError("nested lists are not supported")
+                else:
+                    out.append(f"{child}- {_scalar_out(item)}")
+        else:
+            out.append(f"{lead}{key}: {_scalar_out(value)}")
+
+
+def dump(mapping):
+    """Write a mapping in the subset parse() reads: block style, flow lists of scalars."""
+    out = []
+    _mapping_out(mapping, 0, out)
+    return "\n".join(out) + "\n"

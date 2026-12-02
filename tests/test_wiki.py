@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from org_context import cli, wiki_format, wiki_fs, wiki_ingest, wiki_tools
+from org_context import cli, wiki_fix, wiki_format, wiki_fs, wiki_ingest, wiki_tools
 from org_context.inventory_context import Context
 from org_context.mcp_server import TOOLS, Session
 from org_context.wiki_yaml import YamlSubsetError
@@ -155,8 +155,21 @@ class WikiRepo(unittest.TestCase):
         return wiki_fs.lint(self.root)
 
     def rules(self, result=None):
+        """Rules reported at any level (error, review or warning)."""
         result = result or self.lint()
-        return {e["rule"] for e in result["errors"]}
+        return {
+            e["rule"] for key in ("errors", "review", "warnings") for e in result[key]
+        }
+
+    def level(self, rule, result=None):
+        result = result or self.lint()
+        found = {
+            key
+            for key in ("errors", "review", "warnings")
+            for e in result[key]
+            if e["rule"] == rule
+        }
+        return found.pop() if len(found) == 1 else found
 
     def build(self):
         result = wiki_fs.build(self.root)
@@ -247,8 +260,10 @@ class LintTests(WikiRepo):
     def test_valid_wiki_needs_only_build(self):
         result = self.lint()
         self.assertEqual(self.rules(result), {"L11"})
+        self.assertTrue(result["ok"], "a stale index is mechanical drift, not an error")
+        self.assertEqual(self.level("L11", result), "warnings")
         self.assertEqual(result["anchors"]["current"], 1)
-        self.assertIn("L11", result["rules"])
+        self.assertIn("wiki fix", result["rules"]["L11"]["fix"])
         self.build()
         result = self.lint()
         self.assertTrue(result["ok"], result["errors"])
@@ -396,11 +411,20 @@ class LintTests(WikiRepo):
         self.write("src/batch.py", SOURCE + "# changed\n")
         result = self.lint()
         self.assertEqual(self.rules(result), {"L4"})
+        self.assertTrue(
+            result["ok"], "changed code is a review item, never a lint failure"
+        )
+        self.assertEqual(self.level("L4", result), "review")
+        item = result["review"][0]
+        self.assertEqual(item["claim"], "batch-size")
+        self.assertEqual(item["path"], "src/batch.py")
+        self.assertEqual(item["lines_when_written"], [1, 2])
+        self.assertIn(
+            "--confirm capabilities/record-batching#batch-size", item["next_step"]
+        )
         self.assertEqual(result["anchors"]["stale"], 1)
-        self.assertIn("refresh", result["rules"]["L4"]["fix"])
-        build = wiki_fs.build(self.root)
-        self.assertFalse(build["ok"])
-        self.assertEqual(build["written"], [])
+        self.assertIn("--confirm", result["rules"]["L4"]["fix"])
+        self.assertTrue(wiki_fs.build(self.root)["ok"])
         self.write("src/batch.py", SOURCE)
         self.set_page(page().replace("lines: [1, 2]", "lines: [1, 9]"))
         self.assertIn("L5", self.rules())
@@ -428,7 +452,7 @@ class LintTests(WikiRepo):
                 body="\n## Summary\n\nNo facts cited.\n\n## Facts\n\n- x [claim:batch-size].\n"
             )
         )
-        warnings = self.lint()["warnings"]
+        warnings = [w for w in self.lint()["warnings"] if w["rule"] == "L6"]
         self.assertEqual(warnings, [])
         claims = page().split("claims:\n", 1)[1].split("---\n", 1)[0]
         two = claims + claims.replace("batch-size", "second")
@@ -591,11 +615,16 @@ class LintTests(WikiRepo):
     def test_cli_commands(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.assertEqual(cli.main(["wiki", "lint", str(self.root)]), 1)
+            self.assertEqual(cli.main(["wiki", "lint", str(self.root)]), 0)
             self.assertEqual(cli.main(["wiki", "build", str(self.root)]), 0)
             self.assertEqual(cli.main(["wiki", "lint", str(self.root)]), 0)
             self.write("src/batch.py", "changed\n")
+            self.assertEqual(cli.main(["wiki", "lint", str(self.root)]), 0)
+            self.set_page(page(body="\n## Facts\n\n- uncited\n"))
             self.assertEqual(cli.main(["wiki", "build", str(self.root)]), 1)
+            self.assertEqual(cli.main(["wiki", "fix", str(self.root)]), 1)
+            self.write("src/batch.py", SOURCE)
+            self.set_page(page())
             self.assertEqual(
                 cli.main(
                     [
@@ -808,7 +837,7 @@ class SnippetRelocationTests(WikiRepo):
         )
         result, anchors = self.states()
         self.assertEqual(anchors["stale"], 1)
-        self.assertIn("L4", {e["rule"] for e in result["errors"]})
+        self.assertIn("L4", {e["rule"] for e in result["review"]})
 
     def test_crlf_checkout_matches_the_same_snippet(self):
         self.write("src/upload.py", UPLOAD.replace("\n", "\r\n"))
@@ -1259,3 +1288,207 @@ if os.name == "nt":  # pragma: no cover - documented platform behaviour
     AnchorTests.test_symlinks_are_refused = unittest.skip(
         "symlinks need privileges on Windows"
     )(AnchorTests.test_symlinks_are_refused)
+
+
+MINIMAL = """---
+title: Record batching
+summary: Splits records into fixed-size batches before upload.
+tags: [batching]
+claims:
+  - id: batch-size
+    kind: implements
+    statement: batch() splits a record list into chunks of 50.
+    anchors:
+      - path: src/batch.py
+        lines: [1, 2]
+---
+
+## Facts
+
+- `batch()` returns chunks of 50 records [claim:batch-size].
+"""
+
+
+class FixTests(unittest.TestCase):
+    """'wiki fix' does the bookkeeping; only judgment calls come back."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name) / "service"
+        (self.root / "src").mkdir(parents=True)
+        (self.root / "src/batch.py").write_bytes(SOURCE.encode())
+        (self.root / "src/upload.py").write_bytes(UPLOAD.encode())
+        self.pages = self.root / ".org-context/wiki"
+        (self.pages / "capabilities").mkdir(parents=True)
+        self.page = self.pages / "capabilities/record-batching.md"
+        self.page.write_bytes(MINIMAL.encode())
+        self.clock = iter(f"2026-12-02T10:00:{n:02d}Z" for n in range(60))
+
+    def fix(self, *confirm):
+        return wiki_fix.fix(
+            self.root, head="a" * 40, confirm=confirm, now=next(self.clock)
+        )
+
+    def log(self):
+        return [
+            line.split(" | ")[1]
+            for line in (self.pages / "log.md").read_text().splitlines()
+            if line.startswith("- ")
+        ]
+
+    def test_minimal_page_is_completed_and_rerun_is_a_no_op(self):
+        result = self.fix()
+        self.assertTrue(result["ok"], result["errors"])
+        changes = result["applied"][0]["changes"]
+        for expected in (
+            "filled id",
+            "filled page_type",
+            "filled generator",
+            "sealed",
+            "logged create",
+        ):
+            self.assertTrue(any(expected in c for c in changes), (expected, changes))
+        self.assertTrue(wiki_fs.lint(self.root)["ok"])
+        self.assertEqual(wiki_fs.lint(self.root)["warnings"], [])
+        text = self.page.read_text()
+        self.assertIn("snippet_sha256: ", text)
+        self.assertIn("source_commit: " + "a" * 40, text)
+        self.assertIn("Nothing left to do", result["next_step"])
+        again = self.fix()
+        self.assertEqual((again["applied"], again["written"]), ([], []))
+        self.assertEqual(self.log(), ["create"])
+
+    def test_moved_code_is_followed_without_review(self):
+        self.fix()
+        (self.root / "src/batch.py").write_bytes(
+            b'"""Batching."""\n\n\n' + SOURCE.encode()
+        )
+        result = self.fix()
+        self.assertEqual(result["review"], [])
+        self.assertIn("lines moved 1-2 -> 4-5", json.dumps(result["applied"]))
+        self.assertIn("lines: [4, 5]", self.page.read_text())
+        self.assertEqual(self.log(), ["create", "refresh-anchors"])
+        (self.root / "src/batch.py").write_bytes(
+            b'"""Batching v2."""\n\n\n' + SOURCE.encode()
+        )
+        self.assertIn("rehashed", json.dumps(self.fix()["applied"]))
+
+    def test_changed_code_needs_review_then_confirm(self):
+        self.fix()
+        (self.root / "src/batch.py").write_bytes(SOURCE.replace("50", "100").encode())
+        result = self.fix()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["applied"], [])
+        self.assertEqual(result["review"][0]["claim"], "batch-size")
+        self.assertIn("--confirm", result["next_step"])
+        self.page.write_text(self.page.read_text().replace("of 50", "of 100"))
+        confirmed = self.fix("capabilities/record-batching#batch-size")
+        self.assertEqual(confirmed["review"], [])
+        self.assertIn("confirmed", json.dumps(confirmed["applied"]))
+        self.assertEqual(self.log(), ["create", "update"])
+
+    def test_edits_and_lines_changes_are_logged_as_updates(self):
+        self.fix()
+        self.page.write_text(
+            self.page.read_text().replace("Record batching", "Batching")
+        )
+        self.assertIn("logged update", json.dumps(self.fix()["applied"]))
+        self.page.write_text(
+            self.page.read_text().replace("lines: [1, 2]", "lines: [2, 2]")
+        )
+        result = self.fix()
+        self.assertIn("lines resealed", json.dumps(result["applied"]))
+        self.assertEqual(self.log(), ["create", "update", "update"])
+        self.page.write_text(
+            self.page.read_text()
+            .replace("generated_at:", "x_generated_at:")
+            .replace("x_generated_at: ", "# ")
+        )
+        self.assertIn("logged update", json.dumps(self.fix()["applied"]))
+
+    def test_deleted_page_and_dangling_link_do_not_block(self):
+        other = self.pages / "capabilities/uploader.md"
+        other.write_text(
+            MINIMAL.replace(
+                "title: Record batching",
+                "title: Uploader\nrelated_pages: [capabilities/record-batching]",
+            )
+        )
+        self.fix()
+        self.page.unlink()
+        result = self.fix()
+        self.assertTrue(result["ok"], result["errors"])
+        self.assertIn("logged delete", json.dumps(result["applied"]))
+        self.assertEqual([w["rule"] for w in result["warnings"]], ["L9"])
+        self.assertEqual(self.fix()["applied"], [])
+        self.page.write_bytes(MINIMAL.encode())
+        self.assertIn("logged update", json.dumps(self.fix()["applied"]))
+
+    def test_errors_and_bad_confirms_are_reported(self):
+        self.page.write_text(MINIMAL.replace("[claim:batch-size]", ""))
+        result = self.fix("capabilities/record-batching#nope", "not-a-target")
+        self.assertFalse(result["ok"])
+        details = json.dumps(result["errors"])
+        self.assertIn("no [claim:<id>] marker", details)
+        self.assertIn("claim nope not found", details)
+        self.assertIn("must be <page-id>#<claim-id>", details)
+        self.assertIn("sealed", json.dumps(result["applied"]))
+        self.assertNotIn("logged", json.dumps(result["applied"]))
+        self.assertIn("Fix each error", result["next_step"])
+
+    def test_unfixable_inputs_are_left_alone(self):
+        self.page.write_text("no frontmatter\n")
+        (self.pages / "capabilities/broken.md").write_bytes(b"---\n\xff\n---\n")
+        for anchor in (
+            "path: ../x",
+            "path: .org-context/graph.json",
+            "path: src/gone.py",
+            "path: src/batch.py\n        lines: [5, 9]",
+        ):
+            (self.pages / "capabilities/anchors.md").write_text(
+                MINIMAL.replace("path: src/batch.py\n        lines: [1, 2]", anchor)
+            )
+            result = self.fix()
+            self.assertFalse(result["ok"])
+        with self.assertRaises(ValueError):
+            wiki_fix.fix(self.root.parent)
+
+    def test_whole_file_anchor_and_legacy_graph(self):
+        self.page.write_text(MINIMAL.replace("        lines: [1, 2]\n", ""))
+        self.fix()
+        self.assertNotIn("snippet_sha256", self.page.read_text())
+        (self.root / ".org-context/graph.json").write_text(
+            '{"nodes": [{"id": "page:capabilities/record-batching", "type": "Page"}]}'
+        )
+        self.assertIsNone(
+            wiki_fix._recorded((self.root / ".org-context/graph.json").read_bytes())
+        )
+        self.assertIsNone(wiki_fix._recorded(b"\xff"))
+        self.assertIsNone(wiki_fix._recorded(b"[]"))
+        self.assertEqual(self.fix()["applied"], [])
+        (self.pages / "log.md").write_text("- not a log line")
+        self.fix()
+        self.assertTrue(
+            (self.pages / "log.md").read_text().startswith("- not a log line\n- ")
+        )
+
+    def test_writer_round_trips_through_the_parser(self):
+        from org_context.wiki_yaml import dump
+
+        value = {
+            "title": "x: y",
+            "tags": ["it's", "a, b", "3", 3, "-x", "#h"],
+            "claims": [
+                {"id": "c", "anchors": [{"path": "p", "lines": [1, 2]}]},
+                {"id": "d"},
+            ],
+            "text": 'line\nnext "q" \\ #x',
+            "empty": [],
+            "nested": {"k": "v", "z": "ends:"},
+            "mixed": ["plain", {"k": "v"}],
+        }
+        self.assertEqual(parse_yaml(dump(value)), value)
+        for bad in ({"a": True}, {"a": None}, {"a": [[1]]}, {"a": [{"b": 1}, [1]]}):
+            with self.subTest(bad=bad), self.assertRaises(TypeError):
+                dump(bad)

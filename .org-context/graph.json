@@ -452,6 +452,7 @@
       "type": "File"
     },
     {
+      "content_sha256": "29ae7225b9d05fdeda1b1b0e54e1ca991c67344183e58b14ef8f2b7b811a3aa9",
       "id": "page:blueprints/read-only-stdio-mcp-server",
       "page_type": "blueprint",
       "summary": "Recipe for exposing a local, pre-built index to coding agents as a dependency-free Python MCP server on stdio, with bounded frames, read-only storage and fenced text.",
@@ -466,6 +467,7 @@
       "type": "Page"
     },
     {
+      "content_sha256": "b6aa602eefbf6d7c945bd86ef6ebe8a1bbc10b5effd82eab5cf1936d7cf9bfe3",
       "id": "page:capabilities/untrusted-text-fencing",
       "page_type": "capability",
       "summary": "Repository and agent-written text returned by MCP tools is wrapped in fence markers, stripped of bidi and zero-width characters, and cannot close its own fence.",
@@ -479,6 +481,7 @@
       "type": "Page"
     },
     {
+      "content_sha256": "4e160fe4f7dcefeaa22b3e5d1e60ebaf7b3fccea914d293c15c0952cee42f947",
       "id": "page:components/mcp-server",
       "page_type": "component",
       "summary": "Serves the scanned SQLite inventory to coding agents over newline-delimited JSON-RPC on stdio, read-only, with opt-in tools behind flags.",

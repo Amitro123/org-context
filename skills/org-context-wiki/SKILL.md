@@ -5,15 +5,27 @@ description: "Write, refresh or reuse a project's context wiki (.org-context/wik
 
 # Org-context wiki
 
-A project's wiki lives in `<root>/.org-context/`: pages under `wiki/`, an
-append-only `wiki/log.md`, and the generated `wiki/index.md` and `graph.json`.
-Each fact in a page is a **claim** anchored to a repository file by path and
-SHA-256. No human reviews the pages. `org-context wiki lint` is the gate.
-Freshness is computed from the file hashes and is never asserted by the author.
+A project's wiki lives in `<root>/.org-context/`: pages under `wiki/`, plus
+`wiki/log.md`, `wiki/index.md` and `graph.json`. Each fact in a page is a
+**claim** anchored to lines of a repository file. No human reviews the pages.
 
-The wiki exists for **the next agent**. That agent is usually working in another
-project and wants to build the same thing. Write for that reader: what to read,
-what to copy, what to change, and what you could not establish.
+**One command does all the bookkeeping: `org-context wiki fix <root>`.** It
+seals anchors with hashes, follows code that moved, fills ids and timestamps,
+writes the log, and rebuilds the index and graph. It prints only what needs
+judgment: `errors` (something you wrote is invalid, with a `fix` hint per rule)
+and `review` (code under a claim changed). Never edit hashes, `generated_at`,
+`source_commit`, `log.md`, `index.md` or `graph.json` by hand.
+
+The wiki exists for **the next agent**, usually working in another project and
+wanting to build the same thing. Write for that reader: what to read, what to
+copy, what to change, and what you could not establish.
+
+## Start of a session in a project that has a wiki
+
+Run `org-context wiki fix <root>` once. If it returns `review` items, handle
+the ones about code you are about to touch (see Refresh below), and leave the
+rest listed: a stale claim is labelled as stale for consumers and does not
+break anything.
 
 ## Mode A: write or update the wiki (author)
 
@@ -21,22 +33,38 @@ Run this at the end of mapping a project, after `project_card`,
 `find_capabilities` and reading the source files.
 
 1. **Decide what deserves a page.** A page is worth writing when another
-   project could reuse or integrate with it. Pick a page type:
-   - `capability`: one thing the project does (for example "batched upload of
-     usage records").
-   - `component`: a module or service and its responsibilities.
-   - `integration`: how this project talks to an external system (API,
+   project could reuse or integrate with it. Pick a page type, which is also
+   the folder:
+   - `capabilities/`: one thing the project does (for example "batched upload
+     of usage records").
+   - `components/`: a module or service and its responsibilities.
+   - `integrations/`: how this project talks to an external system (API,
      queue, SDK, CI template), including configuration it needs.
-   - `blueprint`: a recipe for building the capability elsewhere. It needs
+   - `blueprints/`: a recipe for building the capability elsewhere. It needs
      `reuse_steps` and a `## Unknowns` section.
-   Read `wiki/index.md` first, or call `search_wiki` with this project's
-   `project_id`. Update an existing page rather than creating a near-duplicate.
-2. **Write only what you read in this session.** For every fact, run
-   `org-context wiki anchor <root> <path> [--lines START END]` and paste the
-   path, sha256, lines and snippet_sha256 into the claim. The snippet hash
-   keeps the claim current when other parts of the file change. Never type a hash yourself. Point
-   `lines` at the smallest range that proves the claim. The consumer reads
-   exactly that range.
+   Read `wiki/index.md` first. Update an existing page rather than creating a
+   near-duplicate.
+2. **Write only what you read in this session.** A page needs `title`,
+   `summary`, optional `tags`, `related_pages` and `capability_ids`, and
+   `claims`. Each claim has `id`, `kind`, `statement` and `anchors`, and each
+   anchor has a `path` and `lines`. Point `lines` at the smallest range that
+   proves the claim: the consumer reads exactly that range. Leave out hashes;
+   `wiki fix` adds them.
+
+   ```yaml
+   ---
+   title: Record batching
+   summary: Splits records into fixed-size batches before upload.
+   tags: [batching, upload]
+   claims:
+     - id: batch-size
+       kind: implements
+       statement: batch() splits a record list into chunks of 50.
+       anchors:
+         - path: src/batch.py
+           lines: [1, 2]
+   ---
+   ```
 3. **Choose the claim kind honestly.** Use `declares` for a manifest or config,
    `implements` for code that does it, `configures` for settings, `depends_on`
    for a package or service requirement, `documents` for README or docs text
@@ -56,25 +84,24 @@ Run this at the end of mapping a project, after `project_card`,
 6. **Link pages.** Put same-project page ids, or `<project-name>:<page-id>`
    for another scanned project, in `related_pages`. Put ids from
    `org-context.manifest.json` in `capability_ids`.
-7. **Log, build, lint.** Append one line per changed page to `wiki/log.md`:
-   `- <UTC time> | create|update|refresh-anchors|delete | <page-id> | org-context-wiki@1 | <commit or unknown>`.
-   Set the page's `generated_at` to the same time. Then run
-   `org-context wiki build <root>` and `org-context wiki lint <root>`. Every
-   error in the lint report carries a rule id and a `fix` hint: fix them and
-   repeat until lint exits 0. **A wiki whose lint fails is not done.**
+7. **Run `org-context wiki fix <root>`** and fix every item in `errors` (each
+   one names a rule and how to fix it). Repeat until `ok` is true. A deleted
+   page is logged automatically, as is any page you edited.
 8. **Rescan** the root (`org-context --db <db> scan <root>`) so the MCP server
    serves the new pages.
 
-### Refresh mode (stale anchors)
+### Refresh (review items)
 
-`wiki lint` reports an L4 **warning** when a file changed but the anchored
-lines did not (possibly at a new position): refresh the anchor at the reported
-lines. It reports an L4 **error** when the anchored content itself changed. For
-each error:
-re-read the file range. If the claim still holds, run `wiki anchor` again,
-update the hash and log `refresh-anchors`. If it no longer holds, rewrite or
-delete the claim and log `update`. **Never refresh a hash without re-reading
-the file.** That would turn a stale claim into a false current one.
+A `review` item means the code under a claim changed, not just moved; moved
+code is followed automatically. Each item carries the claim's statement, the
+file, the lines as written, and a ready command. For each one, re-read the
+code:
+- If the claim still holds (adjust `lines` if the code is elsewhere now):
+  `org-context wiki fix <root> --confirm <page-id>#<claim-id>`.
+- If it no longer holds: edit or delete the claim, then run `wiki fix`.
+
+**Never `--confirm` without re-reading the code.** Confirming is the only way a
+changed claim becomes current again, so it is a statement that you checked it.
 
 ### Safety
 

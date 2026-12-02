@@ -17,6 +17,7 @@ from . import (
     DEPENDENCY_SCHEMA_VERSION,
     GRAPH_SCHEMA_VERSION,
     skill_frontmatter,
+    wiki_fix,
     wiki_fs,
     wiki_ingest,
 )
@@ -836,6 +837,11 @@ def wiki_main(parser, args):
             result = wiki_fs.anchor(root, args.path, args.lines)
             result["commit"] = commit(root) or "unknown"
             code = 0
+        elif args.wiki_command == "fix":
+            result = wiki_fix.fix(
+                root, head=commit(root) or "unknown", confirm=args.confirm
+            )
+            code = 0 if result["ok"] else 1
         elif args.wiki_command == "lint":
             result = wiki_fs.lint(root)
             code = 0 if result["ok"] else 1
@@ -892,7 +898,20 @@ def main(argv=None):
     w.add_argument("path", help="Repository-relative POSIX path of the anchored file")
     w.add_argument("--lines", nargs=2, type=int, metavar=("START", "END"))
     w = wiki_sub.add_parser(
-        "lint", help="Check every wiki rule; exit 1 when any error remains"
+        "fix",
+        help="Do every mechanical chore (hashes, moved lines, timestamps, log, index, graph); "
+        "print only what needs judgment",
+    )
+    w.add_argument("root")
+    w.add_argument(
+        "--confirm",
+        action="append",
+        default=[],
+        metavar="PAGE_ID#CLAIM_ID",
+        help="Re-seal a reviewed claim at its current lines (repeatable)",
+    )
+    w = wiki_sub.add_parser(
+        "lint", help="Check every wiki rule; exit 1 only on authoring errors"
     )
     w.add_argument("root")
     w = wiki_sub.add_parser(
