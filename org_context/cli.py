@@ -13,7 +13,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import DEPENDENCY_SCHEMA_VERSION, GRAPH_SCHEMA_VERSION, skill_frontmatter
+from . import (
+    DEPENDENCY_SCHEMA_VERSION,
+    GRAPH_SCHEMA_VERSION,
+    skill_frontmatter,
+    wiki_fix,
+    wiki_fs,
+    wiki_ingest,
+)
 from .capabilities import MANIFEST_FILENAME, parse_capability_manifest
 from .ci_installs import NPM_NAME, SPEC, ci_install_declarations, normalize
 from .coverage_hints import path_mentions
@@ -666,6 +673,9 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         },
         "skill_frontmatter": skill_coverage,
     }
+    wiki_rows, wiki_coverage = wiki_ingest.collect(root)
+    if wiki_coverage is not None:
+        coverage["wiki"] = wiki_coverage
     with db:
         if not db.in_transaction:
             db.execute("BEGIN")
@@ -689,6 +699,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         db.executemany("INSERT INTO evidence VALUES(?,?,?,?,?,?,?)", records)
         db.executemany("INSERT INTO dependencies VALUES(?,?,?,?,?,?)", deps)
         db.executemany("INSERT INTO capabilities VALUES(?,?,?,?,?,?,?,?)", caps)
+        wiki_ingest.store(db, pid, wiki_rows)
         db.execute(
             "INSERT OR REPLACE INTO scan_coverage VALUES(?,?)",
             (pid, json.dumps(coverage)),
@@ -700,6 +711,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         "dependency_count": len(deps),
         "declaration_count": declaration_count,
         "capability_count": len(caps),
+        "wiki_page_count": len(wiki_rows["wiki_pages"]) if wiki_rows else 0,
         "skipped": skipped,
         "coverage": coverage,
     }
@@ -797,6 +809,11 @@ def graph(db: sqlite3.Connection, *, include_content: bool = False) -> dict[str,
                 "specification": d["specification"],
             }
         )
+    nodes_extra, edges_extra = wiki_ingest.graph_items(
+        db, include_content=include_content
+    )
+    nodes.extend(nodes_extra)
+    edges.extend(edges_extra)
     return {"schema_version": GRAPH_SCHEMA_VERSION, "nodes": nodes, "edges": edges}
 
 
@@ -810,6 +827,50 @@ def _offset(value):
     if value < 0:
         raise ValueError("--offset must be >= 0")
     return value
+
+
+def stage(root, paths):
+    """git add exactly the wiki files that 'wiki fix' wrote.
+
+    The environment is inherited on purpose: inside a pre-commit hook git sets GIT_INDEX_FILE
+    (for 'commit -a' or 'commit <paths>'), and the files must land in that index.
+    """
+    subprocess.run(
+        ["git", "-C", str(root), "add", "--", *paths],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+
+
+def wiki_main(parser, args):
+    """Author-side wiki commands: no database, no network, writes only generated wiki files."""
+    try:
+        root = wiki_fs.resolve_root(args.root)
+        if args.wiki_command == "anchor":
+            result = wiki_fs.anchor(root, args.path, args.lines)
+            result["commit"] = commit(root) or "unknown"
+            code = 0
+        elif args.wiki_command == "fix":
+            result = wiki_fix.fix(
+                root, head=commit(root) or "unknown", confirm=args.confirm
+            )
+            code = 0 if result["ok"] else 1
+            if args.stage and result["written"]:
+                stage(root, result["written"])
+            if args.format == "text":
+                print(wiki_fix.summary_text(result, args.root))
+                return code
+        elif args.wiki_command == "lint":
+            result = wiki_fs.lint(root)
+            code = 0 if result["ok"] else 1
+        else:
+            result = wiki_fs.build(root)
+            code = 0 if result["ok"] else 1
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        parser.exit(2, "Error: " + str(exc) + "\n")
+    print(json.dumps(result, indent=2, ensure_ascii=True))
+    return code
 
 
 def main(argv=None):
@@ -844,7 +905,52 @@ def main(argv=None):
         action="store_true",
         help="Include retained source bodies in this local export; may expose sensitive text",
     )
+    s = sub.add_parser(
+        "wiki",
+        help="Validate and build an agent-written project wiki under <root>/.org-context",
+    )
+    wiki_sub = s.add_subparsers(dest="wiki_command", required=True)
+    w = wiki_sub.add_parser(
+        "anchor", help="Print the anchor (path, sha256, lines) for a claim"
+    )
+    w.add_argument("root")
+    w.add_argument("path", help="Repository-relative POSIX path of the anchored file")
+    w.add_argument("--lines", nargs=2, type=int, metavar=("START", "END"))
+    w = wiki_sub.add_parser(
+        "fix",
+        help="Do every mechanical chore (hashes, moved lines, timestamps, log, index, graph); "
+        "print only what needs judgment",
+    )
+    w.add_argument("root")
+    w.add_argument(
+        "--confirm",
+        action="append",
+        default=[],
+        metavar="PAGE_ID#CLAIM_ID",
+        help="Re-seal a reviewed claim at its current lines (repeatable)",
+    )
+    w.add_argument(
+        "--format",
+        choices=["json", "text"],
+        default="json",
+        help="text: a short report for hooks and agents",
+    )
+    w.add_argument(
+        "--stage",
+        action="store_true",
+        help="git add the files fix wrote (for a pre-commit hook)",
+    )
+    w = wiki_sub.add_parser(
+        "lint", help="Check every wiki rule; exit 1 only on authoring errors"
+    )
+    w.add_argument("root")
+    w = wiki_sub.add_parser(
+        "build", help="Write index.md and graph.json; refuses on errors"
+    )
+    w.add_argument("root")
     args = p.parse_args(argv)
+    if args.command == "wiki":
+        return wiki_main(p, args)
     db = None
     try:
         if args.command == "scan":
@@ -898,4 +1004,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

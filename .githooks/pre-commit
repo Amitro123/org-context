@@ -1,0 +1,14 @@
+#!/bin/sh
+# Keep .org-context/wiki bookkeeping (hashes, moved lines, log, index, graph) in the same commit
+# as the change that caused it. Blocks the commit only on wiki authoring errors; claims whose
+# code changed are listed for review and never block.
+# Enabled by .claude/hooks/session-start.sh (git config core.hooksPath .githooks), or by hand.
+root="$(git rev-parse --show-toplevel)" || exit 0
+[ -d "$root/.org-context/wiki" ] || exit 0
+cd "$root" || exit 0
+if command -v org-context >/dev/null 2>&1; then
+  exec org-context wiki fix . --stage --format text
+fi
+python=python3
+command -v "$python" >/dev/null 2>&1 || python=python
+exec "$python" -m org_context.cli wiki fix . --stage --format text

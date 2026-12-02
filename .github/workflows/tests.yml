@@ -30,3 +30,6 @@ jobs:
         env:
           ORG_CONTEXT_REQUIRE_ORACLE: "1"
       - run: python -m coverage report --fail-under=95
+      # Fails only on authoring errors in .org-context/wiki. Code changes under a claim are
+      # reported as review items and never fail the build.
+      - run: python -m org_context.cli wiki lint .

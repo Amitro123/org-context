@@ -113,6 +113,21 @@ For the experimental multi-repo pilot, see [safe Cursor setup](docs/CURSOR_MCP.m
 and the [paired evaluation protocol](docs/PILOT_EVAL.md) (see also [governance pilot findings](docs/GOVERNANCE_PILOT_FINDINGS.md)). The pilot is not a
 Governance/Security/Eval gate or a production dependency.
 
+## Project wiki (agent-maintained context)
+
+At the end of mapping a project, an agent can leave a wiki in `<root>/.org-context/`. It
+holds capability, component, integration and blueprint pages, in which every fact is a
+claim anchored to a file by SHA-256, plus `log.md`, a generated `index.md` and `graph.json`.
+No human reviews the pages. `org-context wiki fix` does all the bookkeeping (hashes, moved
+code, timestamps, log, index, graph) and returns only authoring errors and claims whose code
+changed. `wiki lint` runs in CI and fails only on authoring errors. Scanning ingests
+valid pages and marks each claim `current`, `stale`, `missing` or `unchecked` against the
+working tree. With `--wiki`, the MCP server adds `search_wiki` and `get_wiki_page`, so an
+agent in another project can find a blueprint, see what to read, what to reuse and what is
+unknown, and check how far to trust it. See [project wiki layer](docs/WIKI_LAYER.md) and the
+`org-context-wiki` skill. This repository's own wiki is in
+[`.org-context/wiki`](.org-context/wiki/index.md).
+
 ## Extraction and coverage
 
 - Root README variants, CLAUDE.md, requirements.txt, root-level requirements-*.txt,

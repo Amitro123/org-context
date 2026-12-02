@@ -1,0 +1,501 @@
+{
+  "edges": [
+    {
+      "lines": [
+        202,
+        219
+      ],
+      "sha256": "5cb5519dcfa4a92f74ee0e4138af89e76c07b7d52c20e22ed08e13d4c9b188a3",
+      "source": "claim:blueprints/read-only-stdio-mcp-server#dispatch-errors",
+      "target": "file:org_context/mcp_server.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        176,
+        181
+      ],
+      "sha256": "cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399",
+      "source": "claim:blueprints/read-only-stdio-mcp-server#fencing",
+      "target": "file:org_context/evidence_pages.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        224,
+        254
+      ],
+      "sha256": "5cb5519dcfa4a92f74ee0e4138af89e76c07b7d52c20e22ed08e13d4c9b188a3",
+      "source": "claim:blueprints/read-only-stdio-mcp-server#framing",
+      "target": "file:org_context/mcp_server.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        108,
+        160
+      ],
+      "sha256": "5cb5519dcfa4a92f74ee0e4138af89e76c07b7d52c20e22ed08e13d4c9b188a3",
+      "source": "claim:blueprints/read-only-stdio-mcp-server#lifecycle",
+      "target": "file:org_context/mcp_server.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        255,
+        261
+      ],
+      "sha256": "5cb5519dcfa4a92f74ee0e4138af89e76c07b7d52c20e22ed08e13d4c9b188a3",
+      "source": "claim:blueprints/read-only-stdio-mcp-server#parse-errors",
+      "target": "file:org_context/mcp_server.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        54,
+        60
+      ],
+      "sha256": "228e01ba6184566c5e5e1f61021b8ff148ae730c691c047705522c1bd34fec01",
+      "source": "claim:blueprints/read-only-stdio-mcp-server#read-only",
+      "target": "file:org_context/inventory_context.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        199,
+        201
+      ],
+      "sha256": "5cb5519dcfa4a92f74ee0e4138af89e76c07b7d52c20e22ed08e13d4c9b188a3",
+      "source": "claim:blueprints/read-only-stdio-mcp-server#response-cap",
+      "target": "file:org_context/mcp_server.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        299,
+        317
+      ],
+      "sha256": "5cb5519dcfa4a92f74ee0e4138af89e76c07b7d52c20e22ed08e13d4c9b188a3",
+      "source": "claim:blueprints/read-only-stdio-mcp-server#self-test",
+      "target": "file:org_context/mcp_server.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        48,
+        50
+      ],
+      "sha256": "cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399",
+      "source": "claim:capabilities/untrusted-text-fencing#escape-end-marker",
+      "target": "file:org_context/evidence_pages.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        14,
+        15
+      ],
+      "sha256": "cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399",
+      "source": "claim:capabilities/untrusted-text-fencing#fence-markers",
+      "target": "file:org_context/evidence_pages.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        176,
+        181
+      ],
+      "sha256": "cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399",
+      "source": "claim:capabilities/untrusted-text-fencing#fenced-evidence",
+      "target": "file:org_context/evidence_pages.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        363,
+        368
+      ],
+      "sha256": "2e0ff0c54fe1ef55e166045c8b6e9a8c8b88928474db2ba97b7d707685f5a6d2",
+      "source": "claim:capabilities/untrusted-text-fencing#fenced-wiki",
+      "target": "file:org_context/wiki_tools.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        16,
+        46
+      ],
+      "sha256": "cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399",
+      "source": "claim:capabilities/untrusted-text-fencing#strip-hidden",
+      "target": "file:org_context/evidence_pages.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        95,
+        106
+      ],
+      "sha256": "5cb5519dcfa4a92f74ee0e4138af89e76c07b7d52c20e22ed08e13d4c9b188a3",
+      "source": "claim:components/mcp-server#opt-in-tools",
+      "target": "file:org_context/mcp_server.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        255,
+        261
+      ],
+      "sha256": "5cb5519dcfa4a92f74ee0e4138af89e76c07b7d52c20e22ed08e13d4c9b188a3",
+      "source": "claim:components/mcp-server#parse-errors",
+      "target": "file:org_context/mcp_server.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        54,
+        60
+      ],
+      "sha256": "228e01ba6184566c5e5e1f61021b8ff148ae730c691c047705522c1bd34fec01",
+      "source": "claim:components/mcp-server#read-only-db",
+      "target": "file:org_context/inventory_context.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        299,
+        317
+      ],
+      "sha256": "5cb5519dcfa4a92f74ee0e4138af89e76c07b7d52c20e22ed08e13d4c9b188a3",
+      "source": "claim:components/mcp-server#self-test",
+      "target": "file:org_context/mcp_server.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        28,
+        30
+      ],
+      "sha256": "5cb5519dcfa4a92f74ee0e4138af89e76c07b7d52c20e22ed08e13d4c9b188a3",
+      "source": "claim:components/mcp-server#stderr-logging",
+      "target": "file:org_context/mcp_server.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "lines": [
+        224,
+        254
+      ],
+      "sha256": "5cb5519dcfa4a92f74ee0e4138af89e76c07b7d52c20e22ed08e13d4c9b188a3",
+      "source": "claim:components/mcp-server#stdio-framing",
+      "target": "file:org_context/mcp_server.py",
+      "type": "ANCHORED_IN"
+    },
+    {
+      "source": "page:blueprints/read-only-stdio-mcp-server",
+      "target": "claim:blueprints/read-only-stdio-mcp-server#dispatch-errors",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:blueprints/read-only-stdio-mcp-server",
+      "target": "claim:blueprints/read-only-stdio-mcp-server#fencing",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:blueprints/read-only-stdio-mcp-server",
+      "target": "claim:blueprints/read-only-stdio-mcp-server#framing",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:blueprints/read-only-stdio-mcp-server",
+      "target": "claim:blueprints/read-only-stdio-mcp-server#lifecycle",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:blueprints/read-only-stdio-mcp-server",
+      "target": "claim:blueprints/read-only-stdio-mcp-server#parse-errors",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:blueprints/read-only-stdio-mcp-server",
+      "target": "claim:blueprints/read-only-stdio-mcp-server#read-only",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:blueprints/read-only-stdio-mcp-server",
+      "target": "claim:blueprints/read-only-stdio-mcp-server#response-cap",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:blueprints/read-only-stdio-mcp-server",
+      "target": "claim:blueprints/read-only-stdio-mcp-server#self-test",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "declared": true,
+      "source": "page:blueprints/read-only-stdio-mcp-server",
+      "target": "page:capabilities/untrusted-text-fencing",
+      "type": "RELATED_TO"
+    },
+    {
+      "declared": true,
+      "source": "page:blueprints/read-only-stdio-mcp-server",
+      "target": "page:components/mcp-server",
+      "type": "RELATED_TO"
+    },
+    {
+      "source": "page:capabilities/untrusted-text-fencing",
+      "target": "claim:capabilities/untrusted-text-fencing#escape-end-marker",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:capabilities/untrusted-text-fencing",
+      "target": "claim:capabilities/untrusted-text-fencing#fence-markers",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:capabilities/untrusted-text-fencing",
+      "target": "claim:capabilities/untrusted-text-fencing#fenced-evidence",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:capabilities/untrusted-text-fencing",
+      "target": "claim:capabilities/untrusted-text-fencing#fenced-wiki",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:capabilities/untrusted-text-fencing",
+      "target": "claim:capabilities/untrusted-text-fencing#strip-hidden",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "declared": true,
+      "source": "page:capabilities/untrusted-text-fencing",
+      "target": "page:components/mcp-server",
+      "type": "RELATED_TO"
+    },
+    {
+      "source": "page:components/mcp-server",
+      "target": "claim:components/mcp-server#opt-in-tools",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:components/mcp-server",
+      "target": "claim:components/mcp-server#parse-errors",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:components/mcp-server",
+      "target": "claim:components/mcp-server#read-only-db",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:components/mcp-server",
+      "target": "claim:components/mcp-server#self-test",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:components/mcp-server",
+      "target": "claim:components/mcp-server#stderr-logging",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "source": "page:components/mcp-server",
+      "target": "claim:components/mcp-server#stdio-framing",
+      "type": "HAS_CLAIM"
+    },
+    {
+      "declared": true,
+      "source": "page:components/mcp-server",
+      "target": "page:blueprints/read-only-stdio-mcp-server",
+      "type": "RELATED_TO"
+    },
+    {
+      "declared": true,
+      "source": "page:components/mcp-server",
+      "target": "page:capabilities/untrusted-text-fencing",
+      "type": "RELATED_TO"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "claim:blueprints/read-only-stdio-mcp-server#dispatch-errors",
+      "kind": "implements",
+      "statement": "Tool errors become isError results; unexpected exceptions are logged and return only the exception class name, never the message.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:blueprints/read-only-stdio-mcp-server#fencing",
+      "kind": "invokes",
+      "statement": "Untrusted text is sanitized, has end markers neutralized and is wrapped in a labelled fence before it is returned.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:blueprints/read-only-stdio-mcp-server#framing",
+      "kind": "implements",
+      "statement": "serve() reads size-capped newline-delimited frames from stdin and writes one JSON response line per request to stdout.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:blueprints/read-only-stdio-mcp-server#lifecycle",
+      "kind": "implements",
+      "statement": "Session.handle answers initialize once, rejects other methods with -32002 until then, and serves tools/list and tools/call.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:blueprints/read-only-stdio-mcp-server#parse-errors",
+      "kind": "implements",
+      "statement": "A frame that is not strict UTF-8 JSON gets a -32700 error and the loop continues.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:blueprints/read-only-stdio-mcp-server#read-only",
+      "kind": "implements",
+      "statement": "The index is opened with a mode=ro SQLite URI and PRAGMA query_only.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:blueprints/read-only-stdio-mcp-server#response-cap",
+      "kind": "implements",
+      "statement": "Serialized tool results longer than MAX_RESPONSE_CHARS are refused with an error asking the caller to narrow the request.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:blueprints/read-only-stdio-mcp-server#self-test",
+      "kind": "implements",
+      "statement": "--self-test prints the exposed tool names and exits without starting the protocol loop.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:capabilities/untrusted-text-fencing#escape-end-marker",
+      "kind": "implements",
+      "statement": "_neutralize_markers rewrites any end marker inside the text, so content cannot close the fence early.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:capabilities/untrusted-text-fencing#fence-markers",
+      "kind": "declares",
+      "statement": "The fence begin and end markers are fixed module constants shared by every fenced tool.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:capabilities/untrusted-text-fencing#fenced-evidence",
+      "kind": "invokes",
+      "statement": "read_evidence sanitizes and neutralizes each page of stored evidence and labels the fence with the source path and offset.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:capabilities/untrusted-text-fencing#fenced-wiki",
+      "kind": "invokes",
+      "statement": "get_wiki_page fences wiki bodies with the same helpers and labels them wiki:<page-id>.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:capabilities/untrusted-text-fencing#strip-hidden",
+      "kind": "implements",
+      "statement": "_sanitize_chunk removes bidi controls, zero-width characters and control/format characters except tab, newline and carriage return, and reports whether it removed any.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:components/mcp-server#opt-in-tools",
+      "kind": "implements",
+      "statement": "Session exposes read_evidence only with --evidence-pages and the wiki tools only with --wiki.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:components/mcp-server#parse-errors",
+      "kind": "implements",
+      "statement": "Each frame is decoded as strict UTF-8 and parsed as JSON; decode or parse failures return a -32700 error instead of ending the session.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:components/mcp-server#read-only-db",
+      "kind": "implements",
+      "statement": "Context opens the inventory with a mode=ro SQLite URI and sets PRAGMA query_only, so tools cannot write.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:components/mcp-server#self-test",
+      "kind": "implements",
+      "statement": "--self-test prints the tool names the configured server would expose and exits, to check a client registration without a client.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:components/mcp-server#stderr-logging",
+      "kind": "configures",
+      "statement": "Logging goes to stderr because stdout carries the protocol.",
+      "type": "Claim"
+    },
+    {
+      "id": "claim:components/mcp-server#stdio-framing",
+      "kind": "implements",
+      "statement": "serve() reads one newline-delimited frame at a time, capped at MAX_LINE + 1 bytes, answers oversized frames with -32600 and drops the stream past HARD_LIMIT.",
+      "type": "Claim"
+    },
+    {
+      "id": "file:org_context/evidence_pages.py",
+      "path": "org_context/evidence_pages.py",
+      "type": "File"
+    },
+    {
+      "id": "file:org_context/inventory_context.py",
+      "path": "org_context/inventory_context.py",
+      "type": "File"
+    },
+    {
+      "id": "file:org_context/mcp_server.py",
+      "path": "org_context/mcp_server.py",
+      "type": "File"
+    },
+    {
+      "id": "file:org_context/wiki_tools.py",
+      "path": "org_context/wiki_tools.py",
+      "type": "File"
+    },
+    {
+      "content_sha256": "29ae7225b9d05fdeda1b1b0e54e1ca991c67344183e58b14ef8f2b7b811a3aa9",
+      "id": "page:blueprints/read-only-stdio-mcp-server",
+      "page_type": "blueprint",
+      "summary": "Recipe for exposing a local, pre-built index to coding agents as a dependency-free Python MCP server on stdio, with bounded frames, read-only storage and fenced text.",
+      "tags": [
+        "mcp",
+        "blueprint",
+        "stdio",
+        "python",
+        "read-only"
+      ],
+      "title": "Build a read-only stdio MCP server over a local index",
+      "type": "Page"
+    },
+    {
+      "content_sha256": "b6aa602eefbf6d7c945bd86ef6ebe8a1bbc10b5effd82eab5cf1936d7cf9bfe3",
+      "id": "page:capabilities/untrusted-text-fencing",
+      "page_type": "capability",
+      "summary": "Repository and agent-written text returned by MCP tools is wrapped in fence markers, stripped of bidi and zero-width characters, and cannot close its own fence.",
+      "tags": [
+        "security",
+        "prompt-injection",
+        "mcp",
+        "sanitization"
+      ],
+      "title": "Untrusted text fencing in tool output",
+      "type": "Page"
+    },
+    {
+      "content_sha256": "4e160fe4f7dcefeaa22b3e5d1e60ebaf7b3fccea914d293c15c0952cee42f947",
+      "id": "page:components/mcp-server",
+      "page_type": "component",
+      "summary": "Serves the scanned SQLite inventory to coding agents over newline-delimited JSON-RPC on stdio, read-only, with opt-in tools behind flags.",
+      "tags": [
+        "mcp",
+        "json-rpc",
+        "stdio",
+        "sqlite",
+        "read-only"
+      ],
+      "title": "Read-only stdio MCP server",
+      "type": "Page"
+    }
+  ],
+  "schema_version": "org-context-wiki-graph/1",
+  "semantics": "agent-derived wiki claims anchored to files by sha256; not reviewed"
+}
