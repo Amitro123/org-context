@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `paired-wiki-eval` skill: a with/without-wiki consumer evaluation with a frozen rubric and preflight checks
 - `org-context wiki audit`: each claim next to its anchored lines, for a reader to check
 - Lint rule L13: code-like terms and quoted phrases of a statement must occur in its anchored
   lines or an enclosing def/class line (a review item)

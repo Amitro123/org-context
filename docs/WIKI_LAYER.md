@@ -135,6 +135,13 @@ more broadly than the code, or a reason and scope added in prose. In the first e
 sentences to correct. `wiki audit` exists for that read: run it on every new or changed page, and
 have an independent reader audit a sample (`--sample 15 --seed <n>`) before a wiki is relied on.
 
+## Measuring whether a wiki helps
+
+The [`paired-wiki-eval`](../skills/paired-wiki-eval/SKILL.md) skill runs one build task in two fresh
+sessions, without the wiki and with the `--wiki` MCP tools, graded against a rubric written from the
+source before either arm runs. It includes the arm prompts, a preflight that stops an arm started in the
+wrong workspace or without the tools, and the Cursor setup steps that a first pilot lost turns on.
+
 ## Automation (hooks)
 
 Nobody has to remember `wiki fix`:
