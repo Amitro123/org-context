@@ -15,8 +15,8 @@ python -m org_context.mcp_server --db inventory.sqlite --evidence-pages
 ```
 
 For Cursor/Claude Code, append --evidence-pages to the existing server args and
-restart the connection. With the flag tools/list should return SIX tools: the five
-default tools plus read_evidence. Without it five tools are listed and read_evidence
+restart the connection. With the flag tools/list should return EIGHT tools: the seven
+default tools plus read_evidence. Without it seven tools are listed and read_evidence
 is unavailable. With the flag, project cards can include excerpts up to 1500
 characters as well. This flag is a per-session disclosure choice, not an ACL or
 secret scrubber. Synthetic blueprint claims are a separate explicit read path;
@@ -71,7 +71,7 @@ Project cards include location.scan_root from the stored snapshot. repository_ro
 remains null: path containment, matching commits or the name demo alone do not
 prove repository membership. Paths may be sensitive local metadata.
 
-Grokbot: run all previous tests; verify five tools by default/six with the flag,
+Grokbot: run all previous tests; verify seven tools by default/eight with the flag,
 then read and reassemble the real claudemod README beyond 1500 characters. Check
 hashes, Hebrew, EOF, wrong-project IDs, invalid offsets/limits, rescan behavior,
 metadata-only evidence and unchanged DB bytes. Also confirm ordinary project_card

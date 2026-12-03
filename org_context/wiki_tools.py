@@ -347,6 +347,12 @@ def search_wiki(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         "warning": WARNING,
         "next_step": "Call get_wiki_page(project_id, page_id) on the best current match before relying on it.",
     }
+    covered = set().union(*(s[4] for s in scored)) if scored else set()
+    uncovered = [t for t in tokens if t not in covered]
+    if uncovered and rows:
+        # Which part of the question the wiki in scope does not cover at all: look in the code.
+        out["uncovered_tokens"] = uncovered
+        out["uncovered_semantics"] = UNCOVERED_SEMANTICS
     if not results:
         scope = {
             k: args[k]
@@ -363,6 +369,12 @@ def search_wiki(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             kind, "search_wiki", scope, len(rows)
         )
     return out
+
+
+UNCOVERED_SEMANTICS = (
+    "query tokens that no page in scope matches in any field: the wiki says nothing on that part "
+    "of the question; read the code or use the inventory tools for it"
+)
 
 
 def _lines(anchor):

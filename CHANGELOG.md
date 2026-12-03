@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- MCP tool `inventory_status` (default set, additive): what the inventory holds, per-project scan
+  time, `rescan_recommended` for scans that predate a feature, wiki claim freshness, `ready`
+- `search_wiki` `uncovered_tokens`: query tokens no page in scope matches
+- A test that bounds `search_wiki` and `get_wiki_page` answer sizes
+- `paired-wiki-eval`: task difficulty, gates G1-G3 written before the arms run, and an arm B that ran
+  without connected tools or org-context calls is invalid, not a result
 - `org-context wiki hook`: a Claude Code PostToolUse hook for `Read` that names the wiki
   claims anchored in the file read, in a labelled, capped block; enabled in this repository
 - `find_projects_using` `provided_by`: scanned projects whose root manifest declares the

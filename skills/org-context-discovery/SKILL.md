@@ -12,7 +12,10 @@ budget. This skill does not change permissions or enable evidence-body access.
 1. **Identify what would answer the question.** Name the target dependency,
    repository, or CI reference. Skip inventory calls when the relevant source
    file is already known and can be inspected directly.
-2. **Make a focused discovery call.**
+2. **Make a focused discovery call.** Once per session, before the first one,
+   call `inventory_status`: if `ready` is false nothing is scanned, and a
+   project with `rescan_recommended` lacks the features listed there, so an
+   empty answer from it can mean "not scanned for" rather than "not found".
    - For “where is responsibility/capability X implemented?”, call
      `find_capabilities` with a concise `query` (and `role` or `project_id` if
      known). Declared symbols are labels (not resolved) and missing entry points

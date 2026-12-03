@@ -208,7 +208,9 @@ Without the flag nothing changes. With it:
   statements, with filler words dropped. Common word endings are folded (`sessions` meets
   `session`, `rotating` meets `rotated`); it is not a stemmer, so `revoked` does not meet
   `revocation`. Each result has freshness, claim counts by freshness, `matched_fields`
-  and `query_tokens_matched`. An empty page carries `empty_result`.
+  and `query_tokens_matched`. `uncovered_tokens` lists the query tokens that no page in scope
+  matches at all: the part of the question the wiki says nothing about. An empty page carries
+  `empty_result`.
 - `get_wiki_page(project_id, page_id)` returns:
   - `trust`: not reviewed, claim counts, the freshness basis.
   - `read_next`: files to read, current first, with merged line ranges.

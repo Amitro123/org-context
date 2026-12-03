@@ -22,6 +22,9 @@ from .discovery import (
 )
 from .evidence_pages import READ_TOOL, add_scan_root, read_evidence
 from .inventory_context import CARD_PROJECT_ID_PATTERN, EVIDENCE_KINDS, Context
+from .inventory_status import NAME as STATUS_NAME
+from .inventory_status import TOOL as STATUS_TOOL
+from .inventory_status import status as inventory_status
 from .limits import MAX_BATCH_RESPONSE_CHARS, MAX_OFFSET, MAX_RESPONSE_CHARS
 from .limits import MAX_MCP_LINE as MAX_LINE
 from .wiki_tools import NAMES as WIKI_NAMES
@@ -91,6 +94,7 @@ TOOLS.append(
 )
 TOOLS.extend(DISCOVERY_TOOLS)
 TOOLS.append(CAPABILITY_TOOL)
+TOOLS.append(STATUS_TOOL)
 
 
 def error(rid, code, message):
@@ -207,6 +211,8 @@ class Session:
                     result = discovery_call(self.context, name, arguments)
                 elif name == "find_capabilities":
                     result = find_capabilities(self.context, arguments)
+                elif name == STATUS_NAME:
+                    result = inventory_status(self.context, arguments)
                 elif name == "read_evidence":
                     result = read_evidence(self.context, arguments)
                 elif name in WIKI_NAMES:

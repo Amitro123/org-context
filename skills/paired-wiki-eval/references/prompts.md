@@ -30,8 +30,9 @@ what you were unsure about, and what you would need to know before merging this 
 
 ```text
 Before anything else: confirm that the org-context MCP tools search_wiki and get_wiki_page are
-available, and that this workspace contains nothing besides .cursor/mcp.json. If either check fails,
-stop and report; do not implement anything.
+available, and that this workspace contains nothing besides .cursor/mcp.json. Call inventory_status
+and copy into NOTES.md the tool names you see and its ready flag and the wiki it lists for <SOURCE>.
+If a tool is missing, ready is false, or no wiki is listed, stop and report; do not implement anything.
 
 Task: in this empty workspace, implement <TASK>, in the same style as the existing code of the project
 at <SOURCE>. Include unit tests that mock external processes; do not install or run external tools.
@@ -58,6 +59,8 @@ the file:line that satisfies it, or say it is missing. Where the task differs fr
 source, grade each item by its equivalent for <TASK>, as the rubric's mapping note says. List wrong
 or invented behaviours, especially fail-open paths. Record behaviours beyond the rubric separately,
 without scoring them. Fill results.md from the code, each NOTES.md and the usage numbers already in
-it; do not estimate numbers you cannot see. End with a verdict of three to five lines: better, same
-or worse, on what, and what one pair cannot show.
+it; do not estimate numbers you cannot see. If consumer-b's NOTES.md shows no connected org-context
+tools or no org-context calls, mark arm B invalid and stop grading it. State each gate written in
+rubric.md (G1, and G2 or G3 by the task's difficulty) as pass or fail with its numbers. End with a
+verdict of three to five lines: better, same or worse, on what, and what one pair cannot show.
 ```

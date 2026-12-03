@@ -40,7 +40,7 @@ from the agent session, check the registration without a client: run the exact
 `command`, `args` and `env` from the configuration with `--self-test` appended.
 It prints the tool names and exits 0, and does not enable the evidence-body tool.
 Restart the MCP server and confirm it lists only approved roots. Confirm the default set
-has six tools, no `read_evidence`, and `project_card` shows metadata and
+has seven tools, no `read_evidence`, and `project_card` shows metadata and
 `freshness: unknown` without document excerpts. Omit `--evidence-pages` for this
 pilot. Verify the Cursor client's own data handling before using it with internal
 metadata; a local server does not control what a client sends to its model.

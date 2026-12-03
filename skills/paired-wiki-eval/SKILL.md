@@ -20,6 +20,10 @@ Resolve each value and write it down; nothing below is guessed.
 - `<EVAL>`: a new folder for this pair, outside both repositories.
 - `<TASK>`: one build task a consumer project would plausibly ask for, close to a wiki blueprint but not a
   copy of an existing component (for example a new adapter in the style of the existing ones).
+- `<DIFFICULTY>`: `easy` when the answer sits in one or two files a search finds by name; `hard` when it
+  spans several files or depends on a guard or an ordering the code does not name. Decide it from the
+  code before either arm runs. A wiki can cost more than it saves on easy tasks and still win on hard ones,
+  so a verdict is per difficulty; a full evaluation runs at least one pair of each.
 - The model: the same model for both arms; write its name down.
 - Forbidden paths in `<SOURCE>`: secrets (`.env`), private corpora; list them for the prompts.
 
@@ -34,15 +38,23 @@ Resolve each value and write it down; nothing below is guessed.
    `consumer-a` is empty and `consumer-b` lists only `.cursor`.
 4. **Rubric first.** In a fresh session, write `<EVAL>/rubric.md` from the source code only (never from
    `.org-context/`): 6-10 required behaviours, each with a `file:line`, plus the wrong (fail-open) ones.
-   Add a note mapping each item to `<TASK>`'s equivalent where the task is a different tool. Create
-   `<EVAL>/results.md` with the empty table (see Output). Done when both files exist; the rubric is now frozen.
+   Add a note mapping each item to `<TASK>`'s equivalent where the task is a different tool. Under it,
+   write the gates the verdict will be judged by, before any arm runs:
+   - **G1, no regression:** arm B meets at least as many rubric items as arm A.
+   - **G2, hard tasks:** arm B meets at least 15% more of the rubric (for N = 8, two more items).
+   - **G3, easy tasks:** arm B's tokens are at most 1.10 x arm A's.
+   Create `<EVAL>/results.md` with the empty table (see Output). Done when both files exist; the rubric
+   and the gates are now frozen.
 5. **Baseline arm.** Open `<EVAL>/consumer-a` as the workspace folder. Fresh session, the chosen model, the
    arm A prompt from `references/prompts.md`. Do not intervene. When it ends, copy turns, wall time and
    tokens from the client's usage view into `results.md` before anything else.
 6. **Wiki arm.** Open `<EVAL>/consumer-b` itself as the workspace folder (not a parent, not `.cursor`).
-   Enable the project server in the client's MCP settings until it shows `org-context` with 8 tools. In a
+   Enable the project server in the client's MCP settings until it shows `org-context` with 9 tools. In a
    throwaway session ask only "List the tools of the org-context MCP server." Then a fresh session with the
-   arm B prompt, which begins with the preflight. Record the same numbers as in step 5.
+   arm B prompt, which begins with the preflight. Record the same numbers as in step 5, plus whether the
+   tools were connected (the preflight's tool list) and how many org-context calls the arm made. An arm B
+   with no connected tools, or zero org-context calls, is not a wiki result: mark the run invalid and
+   repeat it; never grade it as "the wiki did not help".
 7. **Grade.** Fresh session with the grading prompt. It cites `file:line` for each rubric item in both
    arms, lists wrong or invented behaviours, records behaviours beyond the rubric separately, and fills
    `results.md` without estimating numbers it cannot see.
@@ -59,7 +71,8 @@ Resolve each value and write it down; nothing below is guessed.
 ## Gotchas
 
 - An arm finds files in its workspace → a previous session ran there → stop it, move the files to the arm they belong to (or to `<EVAL>/discarded-run`), restart from step 5 or 6.
-- The wiki arm says the MCP tools are missing → the client opened a different folder or the project server is not enabled → open `consumer-b` itself, enable `org-context`, check for 8 tools, start a fresh session.
+- The wiki arm says the MCP tools are missing → the client opened a different folder or the project server is not enabled → open `consumer-b` itself, enable `org-context`, check for 9 tools, start a fresh session.
+- `inventory_status` in arm B's preflight says `ready: false`, or lists no wiki for `<SOURCE>` → the server points at another inventory or the scan predates the wiki → fix the `--db` path or rescan, then restart the arm.
 - `mcp.json` looks right but nothing loads → the server sits outside an `mcpServers` key, or `python` is not on the client's PATH → use the template; put the full `<PY>` path in `command`.
 - An arm spends its budget on the surrounding application → the prompt did not bound the scope → keep the scope paragraph in both prompts; integration questions go to NOTES.md.
 - Intervening mid-run "to save tokens" → the pair is no longer comparable → let it finish; discard the pair instead if it went off task.
@@ -70,11 +83,11 @@ Resolve each value and write it down; nothing below is guessed.
 
 `<EVAL>/results.md`:
 
-| arm | rubric met (x/N) | wrong or invented | beyond rubric | files read | MCP calls | turns | wall time | tokens | interventions | notes |
-|---|---|---|---|---|---|---|---|---|---|---|
+| arm | difficulty | MCP connected | rubric met (x/N) | wrong or invented | beyond rubric | files read | MCP calls | turns | wall time | tokens | interventions | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
 
-followed by a verdict of three to five lines: better, same or worse, on which items or costs, and what one
-pair cannot show.
+followed by each gate (G1, and G2 or G3 by difficulty) as pass or fail with its numbers, then a verdict of
+three to five lines: better, same or worse, on which items or costs, and what one pair cannot show.
 
 ## Budget
 
