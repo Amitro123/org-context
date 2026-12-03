@@ -271,15 +271,20 @@ def search_wiki(context: Any, args: dict[str, Any]) -> dict[str, Any]:
                 for r in rows
                 if args["capability_id"] in json.loads(r["capability_ids"])
             ]
+        # One query for every claim statement in scope, grouped here, instead of one per page.
+        claim_sql = "SELECT project_id, page_id, statement FROM wiki_claims"
+        claim_params: list[str] = []
+        if "project_id" in args:
+            claim_sql += " WHERE project_id=?"
+            claim_params.append(args["project_id"])
+        by_page: dict[tuple[str, str], list[str]] = {}
+        for claim in db.execute(claim_sql + " ORDER BY claim_id", claim_params):
+            by_page.setdefault((claim["project_id"], claim["page_id"]), []).append(
+                claim["statement"]
+            )
         scored = []
         for row in rows:
-            statements = " ".join(
-                r[0]
-                for r in db.execute(
-                    "SELECT statement FROM wiki_claims WHERE project_id=? AND page_id=?",
-                    (row["project_id"], row["page_id"]),
-                )
-            )
+            statements = " ".join(by_page.get((row["project_id"], row["page_id"]), []))
             fields = {
                 "page_id": (row["page_id"], 3),
                 "title": (row["title"], 3),

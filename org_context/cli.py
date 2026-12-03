@@ -73,6 +73,13 @@ UNSUPPORTED = (
     "CI script execution and indirect installs",
 )
 MAX_FILES = 128
+# One definition: connect() creates it for new databases, scan() for legacy ones.
+CAPABILITIES_DDL = (
+    "CREATE TABLE IF NOT EXISTS capabilities(project_id TEXT REFERENCES projects(id),"
+    "component TEXT NOT NULL,role TEXT NOT NULL,capability_id TEXT NOT NULL,"
+    "summary TEXT NOT NULL,responsibility TEXT NOT NULL,payload TEXT NOT NULL,"
+    "evidence_id TEXT REFERENCES evidence(id),PRIMARY KEY(project_id,capability_id))"
+)
 SCAN_TOTAL_BYTES = 2_000_000
 MAX_MANIFEST_TEXT = 1024
 MAX_PLUGIN_NAMES = 200
@@ -100,9 +107,7 @@ def connect(path):
     CREATE TABLE IF NOT EXISTS scan_coverage(project_id TEXT PRIMARY KEY REFERENCES projects(id),payload TEXT NOT NULL);
     """)
     if not existing:
-        db.execute(
-            "CREATE TABLE IF NOT EXISTS capabilities(project_id TEXT REFERENCES projects(id),component TEXT NOT NULL,role TEXT NOT NULL,capability_id TEXT NOT NULL,summary TEXT NOT NULL,responsibility TEXT NOT NULL,payload TEXT NOT NULL,evidence_id TEXT REFERENCES evidence(id),PRIMARY KEY(project_id,capability_id))"
-        )
+        db.execute(CAPABILITIES_DDL)
     return db
 
 
@@ -571,9 +576,9 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
                 summary = {}
                 for k in ("name", "version", "description"):
                     if isinstance(doc.get(k), str):
-                        raw = doc[k]
-                        summary[k] = raw[:MAX_MANIFEST_TEXT]
-                        if len(raw) > MAX_MANIFEST_TEXT:
+                        field_value = doc[k]
+                        summary[k] = field_value[:MAX_MANIFEST_TEXT]
+                        if len(field_value) > MAX_MANIFEST_TEXT:
                             omitted.append(
                                 {
                                     "path": name,
@@ -747,11 +752,11 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         coverage["wiki"] = wiki_coverage
     with db:
         if not db.in_transaction:
-            db.execute("BEGIN")
+            # Take the write lock now: a concurrent scan of this inventory waits for it instead of
+            # deadlocking on a later lock upgrade ("database is locked").
+            db.execute("BEGIN IMMEDIATE")
         _migrate_dependency_specs(db)
-        db.execute(
-            "CREATE TABLE IF NOT EXISTS capabilities(project_id TEXT REFERENCES projects(id),component TEXT NOT NULL,role TEXT NOT NULL,capability_id TEXT NOT NULL,summary TEXT NOT NULL,responsibility TEXT NOT NULL,payload TEXT NOT NULL,evidence_id TEXT REFERENCES evidence(id),PRIMARY KEY(project_id,capability_id))"
-        )
+        db.execute(CAPABILITIES_DDL)
         db.execute("DELETE FROM capabilities WHERE project_id=?", (pid,))
         db.execute("DELETE FROM dependencies WHERE project_id=?", (pid,))
         db.execute("DELETE FROM evidence WHERE project_id=?", (pid,))

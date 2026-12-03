@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- MCP tool contract pinned by `tests/test_mcp_contract.py`, with the additive/breaking policy in
+  `docs/VERSIONING.md`
+- CI `dependency audit (pip-audit)` job over the pinned dev extra (review F-8)
 - Discovery of Claude Code plugin agents (`plugins/*/agents/*.md`), repo-local `.claude/skills/*/SKILL.md`
   and `.claude/agents/*.md`, and plugin manifests (`plugin.json` name and description, `role: plugin`,
   `declared_plugin_manifest`), so hook-only plugins are found by `find_capabilities`
@@ -31,6 +34,10 @@ All notable changes to this project will be documented in this file.
 - Community files: SECURITY.md, CONTRIBUTING.md, CHANGELOG.md, dependabot.yml, CODEOWNERS
 
 ### Changed
+- Dev tools are pinned exactly (`mypy==2.4.1`, `coverage==7.18.0`, `pyyaml==6.0.3`, `ruff`);
+  Dependabot bumps them (review F-9)
+- ruff enforces E402 (imports at the top); a mid-file import and a duplicated `capabilities` DDL were
+  removed (review F-7)
 - A plugin's skills and agents get the id `<plugin>:<name>` (Claude Code's own form) instead of the bare
   name, so two plugins may ship the same name; existing inventories need a rescan
 - mypy runs with `check_untyped_defs`; annotations added across the package (review F-1)
@@ -44,6 +51,11 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- Two scans of one inventory at the same time no longer fail with "database is locked": a scan
+  takes the write lock when its transaction starts (`BEGIN IMMEDIATE`) and the other waits
+- `find_capabilities` builds only the requested page and stops one match past it, so memory no
+  longer grows with the inventory (review F-4)
+- `search_wiki` reads every claim statement in one query instead of one per page (review F-5)
 - `org-context scan /does-not-exist` no longer leaves a schema-only sqlite file (M-02)
 - Hoisted `set(present)` out of comprehension (L-01)
 - Oversized files no longer cached before budget checks (L-02)

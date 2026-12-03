@@ -473,7 +473,11 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         + " ORDER BY c.project_id, c.capability_id"
     )
 
-    matched = []
+    # Only the requested page is built: matches before the offset are counted, and one match
+    # past the page answers has_more, then the scan stops. Memory is bounded by the page size,
+    # whatever the inventory holds.
+    page = []
+    total = 0
     with snapshot(context.db):
         cov_by_pid = {}
         if "scan_coverage" in context.tables:
@@ -486,10 +490,15 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             report = _match_report(tokens, row, payload)
             if report is None:
                 continue
+            total += 1
+            if total > offset + limit:
+                break  # one match past the page: has_more is known
+            if total <= offset:
+                continue
             cov = cov_by_pid.get(row["project_id"], {})
             is_skill = row["manifest_kind"] == _SKILL_EVIDENCE_KIND
             is_plugin = row["manifest_kind"] == _PLUGIN_EVIDENCE_KIND
-            matched.append(
+            page.append(
                 {
                     "project_id": row["project_id"],
                     "project_name": row["project_name"],
@@ -536,12 +545,12 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
                 }
             )
 
-        page = matched[offset : offset + limit]
-        has_more = len(matched) > offset + limit
+        has_more = total > offset + limit
         empty = None
         if not page:
-            # Same SAVEPOINT as the result set; the explainer's own snapshot nests inside it.
-            empty = _explain_empty(context, scope, role, pid, len(matched), offset)
+            # The loop never stopped early here, so total counts every match. Same SAVEPOINT as
+            # the result set; the explainer's own snapshot nests inside it.
+            empty = _explain_empty(context, scope, role, pid, total, offset)
     return {
         **base_meta,
         "results": page,
@@ -550,7 +559,7 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         "unknowns": [
             (
                 "No match does not prove a capability does not exist outside scanned roots with "
-                "org-context.manifest.json or skill/agent frontmatter"
+                "org-context.manifest.json, skill/agent frontmatter or plugin manifests"
             ),
             (
                 "An empty result is a coverage limit, not evidence that a capability, OpenTelemetry or "
@@ -560,7 +569,7 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         ],
         **(
             {"not_indexed_path_patterns_suggested": coverage_hints.suggestions()}
-            if not matched
+            if not total
             else {}
         ),
         **({"empty_result": empty} if empty else {}),

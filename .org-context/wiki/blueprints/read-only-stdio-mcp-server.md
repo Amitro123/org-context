@@ -5,8 +5,8 @@ page_type: blueprint
 summary: Recipe for exposing a local, pre-built index to coding agents as a dependency-free Python MCP server on stdio, with bounded frames, read-only storage and fenced text.
 tags: [mcp, blueprint, stdio, python, read-only]
 related_pages: [components/mcp-server, capabilities/untrusted-text-fencing]
-source_commit: a8e3711f307f1b699e3d9ac785daedebbdd75942
-generated_at: 2026-12-02T19:26:07Z
+source_commit: 01f2b4bc541aaeaee4e0a14cdb7529275c3d0abc
+generated_at: 2026-12-03T16:17:40Z
 generator: org-context-wiki@1
 reuse_steps:
   - action: reuse
@@ -36,7 +36,7 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [260, 290]
-        sha256: c910be1dadb628c539a29d4242dbb37b39d8b19ac165b983eaecdf5d26cb64f8
+        sha256: f211ef9a9a1057db185e4b922203ce5a1d98b003b787badce18fcd1956d09147
         snippet_sha256: b2723bb919b8b9dcc255c3722a12967a3ff40b390ae6367a0615a882aea778d2
   - id: parse-errors
     kind: implements
@@ -44,7 +44,7 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [291, 297]
-        sha256: c910be1dadb628c539a29d4242dbb37b39d8b19ac165b983eaecdf5d26cb64f8
+        sha256: f211ef9a9a1057db185e4b922203ce5a1d98b003b787badce18fcd1956d09147
         snippet_sha256: ea8b722b9d8689adb17b74d26d76ef5bacbf4f35ecee405ab853d849e6d5b1b0
   - id: lifecycle
     kind: implements
@@ -52,7 +52,7 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [143, 195]
-        sha256: c910be1dadb628c539a29d4242dbb37b39d8b19ac165b983eaecdf5d26cb64f8
+        sha256: f211ef9a9a1057db185e4b922203ce5a1d98b003b787badce18fcd1956d09147
         snippet_sha256: 98119e0f4070ac3ae27cf5b9d7999b1e377dc97f3f222d634be458a4c69d7b5c
   - id: dispatch-errors
     kind: implements
@@ -60,7 +60,7 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [238, 255]
-        sha256: c910be1dadb628c539a29d4242dbb37b39d8b19ac165b983eaecdf5d26cb64f8
+        sha256: f211ef9a9a1057db185e4b922203ce5a1d98b003b787badce18fcd1956d09147
         snippet_sha256: ab46372c08741c0844797a683034e750a3a0ef815217f871e9856939538c0a29
   - id: read-only
     kind: implements
@@ -76,7 +76,7 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [235, 237]
-        sha256: c910be1dadb628c539a29d4242dbb37b39d8b19ac165b983eaecdf5d26cb64f8
+        sha256: f211ef9a9a1057db185e4b922203ce5a1d98b003b787badce18fcd1956d09147
         snippet_sha256: 493b8a9c685767e366802b4e8eaa1e34c4678343a3b13eefc42327a63b20db60
   - id: fencing
     kind: invokes
@@ -92,7 +92,7 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [335, 353]
-        sha256: c910be1dadb628c539a29d4242dbb37b39d8b19ac165b983eaecdf5d26cb64f8
+        sha256: f211ef9a9a1057db185e4b922203ce5a1d98b003b787badce18fcd1956d09147
         snippet_sha256: 9a3fbcbd511c3abd9af6e259d0c90fd470a1ac4394752e15bf6e53756c690e00
 ---
 
