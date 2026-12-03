@@ -22,7 +22,7 @@ flowchart LR
     subgraph EXTRACT["Bounded local extraction (no network, no code execution)"]
         B --> B1["Packages<br/>(pyproject, requirements, package.json)"]
         B --> B2["CI refs<br/>(GitHub Actions & Azure Pipelines)"]
-        B --> B3["Capabilities (opt-in)<br/>(org-context.manifest.json)"]
+        B --> B3["Capabilities<br/>(org-context.manifest.json, skill/agent<br/>frontmatter, plugin.json)"]
         B --> B4["Git & docs metadata<br/>(HEAD, git_root_relation, SHA256)"]
         B --> B5["Project wiki (if present)<br/>(.org-context/wiki: claim-anchored pages,<br/>freshness checked against files)"]
     end
@@ -105,13 +105,14 @@ with `snapshot.scanned_at` / `commit` available to detect rescans between pages)
 The server also exposes
 `find_projects_using(technology, ecosystem?, offset?, limit?)`,
 `find_capabilities(query, role?, project_id?, offset?, limit?)` (backed by
-optional root `org-context.manifest.json` files and Claude Code skill/agent
-`SKILL.md` frontmatter (`name`, `description`, `when_to_use` only); see
+optional root `org-context.manifest.json` files, Claude Code skill and agent
+frontmatter (`name`, `description`, `when_to_use` only) and plugin manifests; see
 [capability manifest](docs/CAPABILITY_MANIFEST.md)), and
 `get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
 default 50); follow `next_offset` while `has_more` is true.
 The latter returns `not_available` for a real scanned project without a linked
-blueprint; it does not invent one. Synthetic reference import remains separate.
+blueprint; it does not invent one. With `--wiki`, it returns the project's wiki
+blueprint pages when it has any. Synthetic reference import remains separate.
 See [MCP setup and regression checklist](docs/MCP_DEMO.md).
 For the experimental multi-repo pilot, see [safe Cursor setup](docs/CURSOR_MCP.md)
 and the [paired evaluation protocol](docs/PILOT_EVAL.md) (see also [governance pilot findings](docs/GOVERNANCE_PILOT_FINDINGS.md)). The pilot is not a
@@ -209,7 +210,8 @@ flowchart LR
   supported contexts and known YAML gaps.
 - .claude-plugin/plugin.json and marketplace.json, and
   plugins/*/.claude-plugin/plugin.json or plugins/*/plugin.json: selected string
-  metadata and marketplace plugin names, not all plugin configuration.
+  metadata and marketplace plugin names, not all plugin configuration (a
+  `plugin.json` also yields a `role: plugin` capability, above).
 
 Package extraction supports simple Python/PEP 621, root requirements files,
 PEP 735 `[dependency-groups]` and npm declarations. Requirements-file suffixes are
@@ -265,10 +267,13 @@ back schema/data changes; failed source parsing does not start the migration.
 ## Limits and safety
 
 Trusted local single-user use only. No Azure/DevOps connectors, LLM, Serena,
-cloud actions, shell tools or agent repair automation. The two fixed git rev-parse
-commands read local metadata of the repository containing the scan root, run with
-GIT_* variables dropped and the system git config disabled; scanned application code is never executed.
-Root/descendant symlinks are rejected or skipped. Per-file limit: 256 KB;
+cloud actions, shell tools or agent repair automation. A scan runs two fixed git rev-parse
+commands that read local metadata of the repository containing the scan root, with
+GIT_* variables dropped and the system git config disabled; the only other git call is
+`git add` of the files `wiki fix --stage` wrote (the pre-commit hook). Scanned application
+code is never executed. Root/descendant symlinks are rejected or skipped, and repository
+files are opened component by component without following links (`safe_io`), so a path
+cannot be swapped for a symlink between a check and the read. Per-file limit: 256 KB;
 aggregate: 2 MB (manifest-referenced files count too); bounded discovery: 128 existing candidate files (workflows are dropped first; the manifest and dependency files are kept). Oversized files, files over the aggregate budget and files over the discovery cap are recorded in `skipped` coverage instead of aborting the scan (an oversized or over-budget capability manifest still fails the root scan);
 parse errors preserve that root's old snapshot. Multi-root scans commit per root.
 
@@ -296,9 +301,12 @@ failures close after an error because safe resynchronization is unavailable.
 
 ## Continuous integration
 
-A GitHub Actions workflow runs mypy (non-strict) and the unittest suite on Ubuntu and Windows with
-Python 3.11, 3.12 and 3.13. A passing run reports test results for those
-combinations only; it is not a security review or a production-readiness claim.
+A GitHub Actions workflow runs `ruff format --check`, `ruff check`, mypy (with
+`check_untyped_defs`), the unittest suite with coverage of at least 95%, and
+`org-context wiki lint .` on Ubuntu and Windows with Python 3.11, 3.12 and 3.13, and a
+separate job renders every mermaid diagram in the README and `docs/`. A passing run
+reports results for those combinations only; it is not a security review or a
+production-readiness claim.
 The workflow also installs PyYAML for one test only
 (`tests/test_ci_yaml_differential.py`, which compares the CI extractor with
 PyYAML on generated workflows). PyYAML is a test-time oracle, never a dependency;
@@ -315,6 +323,10 @@ Four versions are independent; none implies another.
 | SQLite inventory | `PRAGMA user_version` | 1 | the storage layout changes; unknown layouts are refused for writing |
 | Export graph | `schema_version` in `export` | 0.1 | the exported node/edge shape changes |
 | Capability manifest | `schema_version` in `org-context.manifest.json` | 1 | the manifest format changes |
+| Project wiki graph | `schema_version` in `.org-context/graph.json` | org-context-wiki-graph/1 | the wiki graph's shape changes |
+
+The `wiki_*` tables are created on demand by a scan that finds a wiki and replaced per
+project on each rescan; they did not change `PRAGMA user_version`, and older readers ignore them.
 
 Shared numeric caps live in `org_context/limits.py`.
 
