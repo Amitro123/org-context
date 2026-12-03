@@ -274,7 +274,7 @@ class SkillScanTests(TestCase):
         out = self._find({"query": "private data"})
         self.assertEqual(len(out["results"]), 1)
         item = out["results"][0]
-        self.assertEqual(item["capability_id"], "redactor")
+        self.assertEqual(item["capability_id"], "alpha:redactor")
         self.assertEqual(item["role"], "skill")
         self.assertEqual(item["component"], "alpha")
         self.assertEqual(item["declaration_source"], "declared_skill_frontmatter")
@@ -308,14 +308,17 @@ class SkillScanTests(TestCase):
         self.assertEqual([r["capability_id"] for r in out["results"]], ["triage"])
         out = self._find({"query": "s", "role": "skill"})
         self.assertEqual(
-            sorted(r["capability_id"] for r in out["results"]), ["redactor", "reviewer"]
+            sorted(r["capability_id"] for r in out["results"]),
+            ["alpha:redactor", "reviewer"],
         )
 
     def test_when_to_use_searchable(self):  # AC 3
         self._fixture()
         cli.scan(self.db, self.root)
         out = self._find({"query": "zanzibar"})
-        self.assertEqual([r["capability_id"] for r in out["results"]], ["redactor"])
+        self.assertEqual(
+            [r["capability_id"] for r in out["results"]], ["alpha:redactor"]
+        )
         self.assertEqual(
             out["results"][0]["responsibility"], "Use before pushing zanzibar content"
         )
@@ -587,24 +590,32 @@ class SkillScanTests(TestCase):
         )
         self._write("src/example/ground_truth.py", "x = 1\n")
         self._write("skills/reviewer/SKILL.md", _skill("reviewer", "skill reviewer"))
+        # Two plugins may each ship a `dup`: Claude Code names them a:dup and b:dup.
         self._write("plugins/b/skills/dup/SKILL.md", _skill("dup", "second by path"))
         self._write("plugins/a/skills/dup/SKILL.md", _skill("dup", "first by path"))
+        # Two bare root ids still collide; the first by path wins.
+        self._write(".claude/agents/solo.md", _skill("solo", "first by path"))
+        self._write("agents/solo.md", _skill("solo", "second by path"))
         res = cli.scan(self.db, self.root)
         cov = res["coverage"]["skill_frontmatter"]
-        self.assertEqual(res["capability_count"], 2)
+        self.assertEqual(res["capability_count"], 4)
         listed = {s["path"]: s["reason"] for s in cov["skipped"]}
         self.assertEqual(
             listed,
             {
                 "skills/reviewer/SKILL.md": "duplicate_capability_id",
-                "plugins/b/skills/dup/SKILL.md": "duplicate_capability_id",
+                "agents/solo.md": "duplicate_capability_id",
             },
         )
         out = self._find({"query": "reviewer"})
         self.assertEqual(len(out["results"]), 1)
         self.assertEqual(out["results"][0]["declaration_source"], "capability_manifest")
         out = self._find({"query": "dup"})
-        self.assertEqual(out["results"][0]["component"], "a")
+        self.assertEqual(
+            sorted((r["capability_id"], r["summary"]) for r in out["results"]),
+            [("a:dup", "first by path"), ("b:dup", "second by path")],
+        )
+        out = self._find({"query": "solo"})
         self.assertEqual(out["results"][0]["summary"], "first by path")
 
     def test_repo_without_skills_unchanged(self):  # AC 10
@@ -629,7 +640,14 @@ class SkillScanTests(TestCase):
         self.assertEqual(skill["candidates_found"], 0)
         self.assertEqual(
             skill["patterns_checked"],
-            ["skills/*/SKILL.md", "plugins/*/skills/*/SKILL.md", "agents/*.md"],
+            [
+                "skills/*/SKILL.md",
+                "plugins/*/skills/*/SKILL.md",
+                "agents/*.md",
+                "plugins/*/agents/*.md",
+                ".claude/skills/*/SKILL.md",
+                ".claude/agents/*.md",
+            ],
         )
         self.assertEqual(skill["fields_read"], ["name", "description", "when_to_use"])
         out = self._find({"query": "ground truth"})
@@ -665,7 +683,7 @@ class SkillScanTests(TestCase):
         ids = sorted(
             r[0] for r in self.db.execute("SELECT capability_id FROM capabilities")
         )
-        self.assertEqual(ids, ["redactor", "triage"])
+        self.assertEqual(ids, ["alpha:redactor", "triage"])
 
     def test_project_card_evidence_kind(self):  # AC 13
         self._fixture()

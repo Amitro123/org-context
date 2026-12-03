@@ -184,12 +184,19 @@ flowchart LR
   Scripts, `make`/`tox`/`pre-commit`, Dockerfiles and other package managers are
   not followed. Inventories scanned before this change need a rescan to gain
   `ci-install:` rows. See [bounded workflow extraction](docs/WORKFLOW_EXTRACTION.md).
-- Claude Code skills and agents: `skills/*/SKILL.md`,
-  `plugins/*/skills/*/SKILL.md` and `agents/*.md` frontmatter (`name`,
-  `description`, `when_to_use`) is read within fixed byte, line and file limits
-  and indexed as `declared_skill_frontmatter` capabilities; bodies are never read
-  or stored. Unusable files are skipped and counted in
-  `coverage.skill_frontmatter`. See the [capability manifest](docs/CAPABILITY_MANIFEST.md).
+- Claude Code skills and agents: `skills/*/SKILL.md`, `plugins/*/skills/*/SKILL.md`,
+  `plugins/*/agents/*.md`, `agents/*.md`, `.claude/skills/*/SKILL.md` and
+  `.claude/agents/*.md` frontmatter (`name`, `description`, `when_to_use`) is read
+  within fixed byte, line and file limits and indexed as `declared_skill_frontmatter`
+  capabilities; bodies are never read or stored. A plugin's skills and agents are named
+  `<plugin>:<name>`, as Claude Code names them, so two plugins may ship the same name.
+  Unusable files are skipped and counted in `coverage.skill_frontmatter`.
+- Claude Code plugin manifests (`plugin.json`): a plugin with a `name` and
+  `description` becomes a `role: plugin` capability (`declared_plugin_manifest`), so
+  hook-only plugins, MCP servers and commands with no SKILL.md are found too. Skipped
+  manifests are counted in `coverage.plugin_manifests`. Inventories scanned before this
+  change need a rescan: plugin skill IDs changed to `<plugin>:<name>`. See the
+  [capability manifest](docs/CAPABILITY_MANIFEST.md).
 - Conventional root `azure-pipelines.yml` / `.yaml` and `azure-pipelines-*`
   YAML files: bounded lexical `template:` and simple `resources.repositories`
   declarations only. No Azure/DevOps connection, template expansion, or run lookup.

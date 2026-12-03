@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Discovery of Claude Code plugin agents (`plugins/*/agents/*.md`), repo-local `.claude/skills/*/SKILL.md`
+  and `.claude/agents/*.md`, and plugin manifests (`plugin.json` name and description, `role: plugin`,
+  `declared_plugin_manifest`), so hook-only plugins are found by `find_capabilities`
 - `paired-wiki-eval` skill: a with/without-wiki consumer evaluation with a frozen rubric and preflight checks
 - `org-context wiki audit`: each claim next to its anchored lines, for a reader to check
 - Lint rule L13: code-like terms and quoted phrases of a statement must occur in its anchored
@@ -28,6 +31,8 @@ All notable changes to this project will be documented in this file.
 - Community files: SECURITY.md, CONTRIBUTING.md, CHANGELOG.md, dependabot.yml, CODEOWNERS
 
 ### Changed
+- A plugin's skills and agents get the id `<plugin>:<name>` (Claude Code's own form) instead of the bare
+  name, so two plugins may ship the same name; existing inventories need a rescan
 - mypy runs with `check_untyped_defs`; annotations added across the package (review F-1)
 - All reads and writes of repository files go through `safe_io`: each path component is opened
   relative to its parent's descriptor with `O_NOFOLLOW`, and the kind is checked with `fstat` on

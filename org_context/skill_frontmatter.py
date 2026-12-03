@@ -1,6 +1,6 @@
 """Bounded discovery and frontmatter parsing for Claude Code skills and agents.
 
-Only the YAML frontmatter block of SKILL.md / agents/*.md files is read, and only the keys
+Only the YAML frontmatter block of SKILL.md and agent .md files is read, and only the keys
 ``name``, ``description`` and ``when_to_use`` are kept. Bodies are never decoded, stored or
 hashed. Repository content is untrusted data.
 """
@@ -18,6 +18,9 @@ SKILL_PATTERNS = (
     ("skills/*/SKILL.md", "skill"),
     ("plugins/*/skills/*/SKILL.md", "skill"),
     ("agents/*.md", "agent"),
+    ("plugins/*/agents/*.md", "agent"),
+    (".claude/skills/*/SKILL.md", "skill"),
+    (".claude/agents/*.md", "agent"),
 )
 FRONTMATTER_MAX_BYTES = 16384
 FRONTMATTER_MAX_LINES = 200
@@ -29,6 +32,8 @@ WHEN_TO_USE_MAX = 1024
 EVIDENCE_KIND = "skill_frontmatter"
 EVIDENCE_METHOD = "bounded_frontmatter_parser"
 DECLARATION_SOURCE = "declared_skill_frontmatter"
+PLUGIN_DECLARATION_SOURCE = "declared_plugin_manifest"
+PLUGIN_EVIDENCE_KIND = "plugin_manifest"
 FIELDS = ("name", "description", "when_to_use")
 SKIP_REASONS = (
     "invalid_path",
@@ -319,6 +324,45 @@ def _component(root, rel):
     return root.name
 
 
+def capability_id(component, name, rel):
+    """Claude Code's own form: a plugin's skills and agents are `<plugin>:<name>`, so two plugins may
+    each ship a `verifier`; root and `.claude/` declarations keep the bare name."""
+    return f"{component}:{name}" if rel.split("/")[0] == "plugins" else name
+
+
+def plugin_declaration(root, rel, doc):
+    """A capability from a Claude Code plugin manifest (`plugin.json`): its name and description.
+
+    Hook-only plugins, MCP servers and commands have no SKILL.md; this is their only declaration.
+    Same checks as skill frontmatter: a kebab-case name, a description without control or bidi
+    characters, at most DESCRIPTION_MAX characters. Raises FrontmatterError with a skip reason.
+    """
+    name = doc.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise FrontmatterError("missing_name")
+    name = _WS.sub(" ", name).strip()
+    if not CAP_ID.fullmatch(name):
+        raise FrontmatterError("invalid_name")
+    description = doc.get("description")
+    if not isinstance(description, str):
+        raise FrontmatterError("missing_description")
+    description = _normalize(description)
+    if not description:
+        raise FrontmatterError("missing_description")
+    if len(description) > DESCRIPTION_MAX:
+        raise FrontmatterError("invalid_field")
+    return {
+        "path": rel,
+        "role": "plugin",
+        "component": _component(root, rel),
+        # A plugin's own name is the namespace of its skills, so it stays bare: plugin `auditor`
+        # and its agent `auditor:auditor` do not collide.
+        "capability_id": name,
+        "summary": description,
+        "responsibility": "",
+    }
+
+
 def collect_skill_declarations(root, taken_ids, is_safe):
     """Discover skill/agent files under ``root`` and parse their frontmatter within fixed bounds.
 
@@ -360,20 +404,21 @@ def collect_skill_declarations(root, taken_ids, is_safe):
             except OSError:
                 raise FrontmatterError("read_error") from None
             parsed = parse_frontmatter(data)
-            if parsed["name"] in taken:
+            cap_id = capability_id(component, parsed["name"], rel)
+            if cap_id in taken:
                 raise FrontmatterError("duplicate_capability_id")
         except FrontmatterError as exc:
             # A path that is not valid UTF-8 is reported with its bad bytes escaped.
             safe_rel = rel.encode("utf-8", "backslashreplace").decode("utf-8")
             skipped.append({"path": safe_rel, "reason": exc.reason})
             continue
-        taken.add(parsed["name"])
+        taken.add(cap_id)
         declarations.append(
             {
                 "path": rel,
                 "role": role,
                 "component": component,
-                "capability_id": parsed["name"],
+                "capability_id": cap_id,
                 "summary": parsed["description"],
                 "responsibility": parsed["when_to_use"],
                 "frontmatter_sha256": parsed["frontmatter_sha256"],

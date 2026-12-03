@@ -3,6 +3,10 @@
 import re
 
 CAP_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+# A capability id as stored: bare, or `<plugin>:<name>` for a plugin's skills and agents.
+SCOPED_CAP_ID = re.compile(
+    r"^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,127}:)?[a-z0-9][a-z0-9._-]{0,63}$"
+)
 
 
 def require_text(value, label, max_len, error_cls):
