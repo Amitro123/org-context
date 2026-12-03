@@ -185,8 +185,10 @@ project card under `coverage.wiki.invalid_pages` with the rules they broke.
 Without the flag nothing changes. With it:
 
 - `search_wiki(query, project_id?, page_type?, capability_id?, freshness?, offset?, limit?)`
-  does a lexical match over title, tags, capability ids, summary and claim statements, with
-  filler words dropped. Each result has freshness, claim counts by freshness, `matched_fields`
+  does a lexical match over title, tags, capability ids, summary, claim ids and claim
+  statements, with filler words dropped. Common word endings are folded (`sessions` meets
+  `session`, `rotating` meets `rotated`); it is not a stemmer, so `revoked` does not meet
+  `revocation`. Each result has freshness, claim counts by freshness, `matched_fields`
   and `query_tokens_matched`. An empty page carries `empty_result`.
 - `get_wiki_page(project_id, page_id)` returns:
   - `trust`: not reviewed, claim counts, the freshness basis.

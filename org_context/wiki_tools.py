@@ -220,10 +220,24 @@ STOPWORDS = frozenset(
 
 
 def _tokens(text, *, query=False):
+    """Distinct words of two or more characters. Only a query is capped (and loses filler words);
+    a page's text is searched whole, or words past the cap could never match."""
     words = (t for t in _TOKEN.findall(text.lower()) if len(t) > 1)
     if query:
         words = (t for t in words if t not in STOPWORDS)
-    return list(dict.fromkeys(words))[:MAX_QUERY_TOKENS]
+        return list(dict.fromkeys(words))[:MAX_QUERY_TOKENS]
+    return list(dict.fromkeys(words))
+
+
+_SUFFIXES = ("ations", "ation", "ing", "ed", "es", "s", "e")
+
+
+def _stem(word):
+    """A light English stem, so 'revoked' and 'revoke', or 'rotations' and 'rotation', meet."""
+    for suffix in _SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= 4:
+            return word[: -len(suffix)]
+    return word
 
 
 def _merge_ranges(ranges):
@@ -272,15 +286,16 @@ def search_wiki(context: Any, args: dict[str, Any]) -> dict[str, Any]:
                 if args["capability_id"] in json.loads(r["capability_ids"])
             ]
         # One query for every claim statement in scope, grouped here, instead of one per page.
-        claim_sql = "SELECT project_id, page_id, statement FROM wiki_claims"
+        claim_sql = "SELECT project_id, page_id, claim_id, statement FROM wiki_claims"
         claim_params: list[str] = []
         if "project_id" in args:
             claim_sql += " WHERE project_id=?"
             claim_params.append(args["project_id"])
         by_page: dict[tuple[str, str], list[str]] = {}
         for claim in db.execute(claim_sql + " ORDER BY claim_id", claim_params):
+            # The claim id is searched too: authors name claims by what they assert.
             by_page.setdefault((claim["project_id"], claim["page_id"]), []).append(
-                claim["statement"]
+                claim["claim_id"] + " " + claim["statement"]
             )
         scored = []
         for row in rows:
@@ -295,10 +310,11 @@ def search_wiki(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             }
             matched_tokens, matched_fields, score = set(), [], 0
             for name, (text, weight) in fields.items():
-                present = set(
-                    _tokens(text.replace("-", " ").replace("_", " ")) + _tokens(text)
+                words = _tokens(text.replace("-", " ").replace("_", " ")) + _tokens(
+                    text
                 )
-                hits = [t for t in tokens if t in present]
+                present = set(words) | {_stem(w) for w in words}
+                hits = [t for t in tokens if t in present or _stem(t) in present]
                 if hits:
                     matched_fields.append(name)
                     matched_tokens.update(hits)

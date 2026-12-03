@@ -356,6 +356,13 @@ def _explain_empty(context, scope, role, pid, total, offset):
             scope,
             sources,
             detail="no_capability_manifest_or_skill_frontmatter_indexed_in_scope",
+            # The code predates plugin manifests and keeps its name (renaming it would break
+            # consumers that key on it); this says what it covers now.
+            detail_meaning=(
+                "No capability is indexed in scope from any source: org-context.manifest.json, "
+                "skill or agent frontmatter, or a Claude Code plugin.json. For capabilities in a "
+                "repository with none of these, see its project wiki (search_wiki with --wiki)."
+            ),
         )
     if total == 0:
         detail = "no_declared_capability_matches_the_query"

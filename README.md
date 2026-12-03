@@ -72,7 +72,13 @@ without a capability manifest, `coverage.not_indexed_path_patterns_suggested`
 offers suggestions (not scan results) for where to look, and an empty
 `find_capabilities` result is a coverage limit, never proof that something does
 not exist. `find_projects_using` matches the exact declared package name; when
-nothing matches it can return `near_miss_hints` (suggestions, not matches). With a
+nothing matches it can return `near_miss_hints` (suggestions, not matches). A page with
+results can add `related_names`: other declared names containing the token (an npx binary and its
+package often differ). GitHub Actions are not dependencies, so workflows that reference one
+(`uses: owner/repo@ref`) come back in `workflow_action_matches`, matched on owner, repository or
+both. A scan of a root with package manifests one level down (two inside `packages/`, `apps/`,
+`services/`, `libs/`) adds `coverage.nested_package_roots_suggested`: folders to scan as their own
+roots. With a
 single scan root `shared_dependencies` is always empty (`single_scan_root: true`).
 To check a client registration without the client, run the configured server
 command with `--self-test`: it prints the tool names and exits 0
@@ -181,8 +187,9 @@ flowchart LR
   `ci_install_unsupported` (unparsed arguments, multi-line quoted commands,
   flow-style `steps:`, lines over 4096 characters),
   `ci_install_unterminated_scalar` (an unclosed quote or bracket hid
-  install-looking text) and `ci_install_over_limit` (beyond 50 rows per file).
-  Scripts, `make`/`tox`/`pre-commit`, Dockerfiles and other package managers are
+  install-looking text), `ci_install_over_limit` (beyond 50 rows per file) and
+  `ci_install_in_script` (a `pip`/`npm` install inside a quoted script string, such as
+  `subprocess.check_call([..., 'pip', 'install', ...])`; its packages are not read). Scripts, `make`/`tox`/`pre-commit`, Dockerfiles and other package managers are
   not followed. Inventories scanned before this change need a rescan to gain
   `ci-install:` rows. See [bounded workflow extraction](docs/WORKFLOW_EXTRACTION.md).
 - Claude Code skills and agents: `skills/*/SKILL.md`, `plugins/*/skills/*/SKILL.md`,
@@ -223,7 +230,8 @@ expressions) without storing the
 omitted text. It also reports detected structures that are not expanded:
 dependency-group includes, uv/npm workspaces and Poetry tables. Requirement
 includes, environment-marker evaluation and workspace member discovery are not
-implemented; nested packages require explicit roots. Legacy DBs can be read, but
+implemented; nested packages require explicit roots (a scan suggests them in
+`nested_package_roots_suggested`). Legacy DBs can be read, but
 need rescanning for coverage. A card for a database lacking the evidence or
 dependencies table says so and requires a rescan.
 

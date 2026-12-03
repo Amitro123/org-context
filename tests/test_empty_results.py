@@ -213,6 +213,10 @@ class FindCapabilitiesTests(Inventory):
             ),
         )
         self.assertEqual(empty["sources_in_scope"]["declared_capabilities"], 0)
+        # The code keeps its pre-plugin name (renaming it would break clients); the
+        # meaning lists every source, plugin manifests and the wiki included.
+        for source in ("org-context.manifest.json", "plugin.json", "search_wiki"):
+            self.assertIn(source, empty["detail_meaning"])
         empty = self.capabilities(query="billing", project_id=pid)["empty_result"]
         self.assertEqual(empty["sources_in_scope"]["projects_in_scope"], 1)
 

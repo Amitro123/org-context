@@ -33,6 +33,13 @@ All notable changes to this project will be documented in this file.
 - Counter-suffixed SAVEPOINT names for re-entrant snapshots (M-06)
 - Community files: SECURITY.md, CONTRIBUTING.md, CHANGELOG.md, dependabot.yml, CODEOWNERS
 
+- `find_projects_using`: `related_names` (other declared names containing the token) and
+  `workflow_action_matches` (GitHub Actions referenced by `uses:`), both additive
+- Scan coverage `nested_package_roots_suggested`: package folders below a root, to scan as roots
+- `ci_install_in_script` in `omitted_declarations`: installs inside a quoted script string are counted
+- `find_capabilities` empty result: `detail_meaning` lists every capability source (the `detail`
+  code is unchanged; renaming it would be breaking under docs/VERSIONING.md)
+
 ### Changed
 - Dev tools are pinned exactly (`mypy==2.4.1`, `coverage==7.18.0`, `pyyaml==6.0.3`, `ruff`);
   Dependabot bumps them (review F-9)
@@ -51,6 +58,9 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- `search_wiki` indexed only the first 12 words of each field, so a word late in a long claim
+  statement never matched; it now indexes whole fields, searches claim ids, and folds common
+  word endings
 - Two scans of one inventory at the same time no longer fail with "database is locked": a scan
   takes the write lock when its transaction starts (`BEGIN IMMEDIATE`) and the other waits
 - `find_capabilities` builds only the requested page and stops one match past it, so memory no

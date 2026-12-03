@@ -627,6 +627,13 @@ def _segment_packages(segment, notes):
             return
 
 
+# An install written as code inside a step (Python's ['-m', 'pip', 'install', ...] or a quoted
+# "pip install ..."): not a shell command, so nothing is extracted, but the omission is counted.
+_SCRIPT_INSTALL = re.compile(
+    r"""['"]pip3?['"]\s*,\s*['"]install['"]|['"](?:pip3?|npm)\s+(?:install|i)\b"""
+)
+
+
 def ci_install_declarations(text, flavor, scope, notes):
     """Return (ecosystem, name, specification, scope) rows for static CI installs."""
     result: list[Any] = []
@@ -637,6 +644,8 @@ def ci_install_declarations(text, flavor, scope, notes):
                 if _COMMAND_WORD.search(line):
                     notes["ci_install_unsupported"] += 1
                 continue
+            if _SCRIPT_INSTALL.search(line):
+                notes["ci_install_in_script"] += 1
             # A `${{ ... }}` expression is one opaque dynamic token, never split or read.
             line = _EXPRESSION.sub("${{}}", line)
             for segment in _segments(line):

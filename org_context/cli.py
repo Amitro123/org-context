@@ -25,7 +25,7 @@ from . import (
 )
 from .capabilities import MANIFEST_FILENAME, parse_capability_manifest
 from .ci_installs import NPM_NAME, SPEC, ci_install_declarations, normalize
-from .coverage_hints import path_mentions
+from .coverage_hints import nested_package_roots, path_mentions
 from .discovery import dependency_where
 from .limits import MAX_CONTENT_BYTES as MAX_BYTES
 from .workflow_refs import pipeline_metadata
@@ -747,6 +747,9 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         "skill_frontmatter": skill_coverage,
         "plugin_manifests": plugin_coverage,
     }
+    nested = nested_package_roots(root)
+    if nested["paths"]:
+        coverage["nested_package_roots_suggested"] = nested
     wiki_rows, wiki_coverage = wiki_ingest.collect(root)
     if wiki_coverage is not None:
         coverage["wiki"] = wiki_coverage
