@@ -222,10 +222,8 @@ def fix(root, *, head="unknown", confirm=(), now=None):
             if last is None or last["action"] == "delete":
                 action = "create" if last is None else "update"
             elif (
-                recorded is not None
-                and recorded.get(pid) != digest
-                or None in stamps.values()
-            ):
+                recorded is not None and recorded.get(pid) != digest
+            ) or None in stamps.values():
                 action = "update"
             elif moved or confirmed:
                 action = "refresh-anchors"

@@ -22,6 +22,8 @@ from .discovery import (
 )
 from .evidence_pages import READ_TOOL, add_scan_root, read_evidence
 from .inventory_context import CARD_PROJECT_ID_PATTERN, EVIDENCE_KINDS, Context
+from .limits import MAX_BATCH_RESPONSE_CHARS, MAX_OFFSET, MAX_RESPONSE_CHARS
+from .limits import MAX_MCP_LINE as MAX_LINE
 from .wiki_tools import NAMES as WIKI_NAMES
 from .wiki_tools import TOOLS as WIKI_TOOLS
 from .wiki_tools import blueprints, get_wiki_page, search_wiki
@@ -30,8 +32,6 @@ log = logging.getLogger(
     "org_context.mcp"
 )  # stderr only: stdout is the protocol channel
 VERSION = "2025-03-26"
-from .limits import MAX_BATCH_RESPONSE_CHARS, MAX_OFFSET, MAX_RESPONSE_CHARS
-from .limits import MAX_MCP_LINE as MAX_LINE
 
 HARD_LIMIT = 1_048_576
 BATCH_LIMIT_MESSAGE = (

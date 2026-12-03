@@ -1,6 +1,8 @@
 """Read-only discovery/comparison over declared inventory, not runtime topology."""
 
+import itertools
 import re
+import threading
 from contextlib import contextmanager
 from typing import Any
 
@@ -247,9 +249,6 @@ def near_misses(context, token, eco):
     ]
     return {"semantics": NEAR_MISS_SEMANTICS, "names": rows}
 
-
-import itertools
-import threading
 
 _snapshot_ids = itertools.count(1)
 _snapshot_lock = threading.Lock()

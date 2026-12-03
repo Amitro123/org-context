@@ -5,8 +5,8 @@ page_type: capability
 summary: Repository and agent-written text returned by MCP tools is wrapped in fence markers, stripped of bidi and zero-width characters, and cannot close its own fence.
 tags: [security, prompt-injection, mcp, sanitization]
 related_pages: [components/mcp-server]
-source_commit: 97b0f794dfe31f9546a8c5f258729b7a0509a378
-generated_at: 2026-12-02T20:58:46Z
+source_commit: 01f2b4bc541aaeaee4e0a14cdb7529275c3d0abc
+generated_at: 2026-12-03T16:17:40Z
 generator: org-context-wiki@1
 claims:
   - id: fence-markers
@@ -46,8 +46,8 @@ claims:
     statement: get_wiki_page passes each page body through _fence, which uses the same sanitising and escaping helpers.
     anchors:
       - path: org_context/wiki_tools.py
-        lines: [500, 500]
-        sha256: 2e0ff0c54fe1ef55e166045c8b6e9a8c8b88928474db2ba97b7d707685f5a6d2
+        lines: [505, 505]
+        sha256: 417b75290f74cb74e96c0c5cea534069464488f7a0d35cb5a561cb971f7d2b5d
         snippet_sha256: 6988d79535d7c6b1745ba76e85136c5d2e9c47b3e39fb45bafc7a6304ed8797f
 ---
 

@@ -5,8 +5,8 @@ page_type: component
 summary: Serves the scanned SQLite inventory to coding agents over newline-delimited JSON-RPC on stdio, read-only, with opt-in tools behind flags.
 tags: [mcp, json-rpc, stdio, sqlite, read-only]
 related_pages: [capabilities/untrusted-text-fencing, blueprints/read-only-stdio-mcp-server]
-source_commit: 97b0f794dfe31f9546a8c5f258729b7a0509a378
-generated_at: 2026-12-02T20:58:34Z
+source_commit: 01f2b4bc541aaeaee4e0a14cdb7529275c3d0abc
+generated_at: 2026-12-03T16:17:40Z
 generator: org-context-wiki@1
 claims:
   - id: stdio-framing
@@ -15,7 +15,7 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [260, 290]
-        sha256: c910be1dadb628c539a29d4242dbb37b39d8b19ac165b983eaecdf5d26cb64f8
+        sha256: f211ef9a9a1057db185e4b922203ce5a1d98b003b787badce18fcd1956d09147
         snippet_sha256: b2723bb919b8b9dcc255c3722a12967a3ff40b390ae6367a0615a882aea778d2
   - id: parse-errors
     kind: implements
@@ -23,7 +23,7 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [291, 297]
-        sha256: c910be1dadb628c539a29d4242dbb37b39d8b19ac165b983eaecdf5d26cb64f8
+        sha256: f211ef9a9a1057db185e4b922203ce5a1d98b003b787badce18fcd1956d09147
         snippet_sha256: ea8b722b9d8689adb17b74d26d76ef5bacbf4f35ecee405ab853d849e6d5b1b0
   - id: read-only-db
     kind: implements
@@ -38,8 +38,8 @@ claims:
     statement: Logging goes to stderr because stdout carries the protocol.
     anchors:
       - path: org_context/mcp_server.py
-        lines: [29, 31]
-        sha256: c910be1dadb628c539a29d4242dbb37b39d8b19ac165b983eaecdf5d26cb64f8
+        lines: [31, 33]
+        sha256: f211ef9a9a1057db185e4b922203ce5a1d98b003b787badce18fcd1956d09147
         snippet_sha256: d5e3b5d9523a2c45344baf5b9636c1761f1b29807307a8d6f64593b86fe6a8d0
   - id: opt-in-tools
     kind: implements
@@ -47,7 +47,7 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [100, 111]
-        sha256: c910be1dadb628c539a29d4242dbb37b39d8b19ac165b983eaecdf5d26cb64f8
+        sha256: f211ef9a9a1057db185e4b922203ce5a1d98b003b787badce18fcd1956d09147
         snippet_sha256: 4fbf3a6193d9e0f755068859276fabfa75afa080a23f3773102230316887a2ce
   - id: self-test
     kind: implements
@@ -55,7 +55,7 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [335, 353]
-        sha256: c910be1dadb628c539a29d4242dbb37b39d8b19ac165b983eaecdf5d26cb64f8
+        sha256: f211ef9a9a1057db185e4b922203ce5a1d98b003b787badce18fcd1956d09147
         snippet_sha256: 9a3fbcbd511c3abd9af6e259d0c90fd470a1ac4394752e15bf6e53756c690e00
 ---
 
