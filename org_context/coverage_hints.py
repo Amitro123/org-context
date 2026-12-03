@@ -4,6 +4,7 @@ Nothing here is a scan result or an analysis of deployment, OpenTelemetry or inf
 hints are fixed text, plus a bounded lexical list of path-looking words found in workflow files.
 """
 
+import os
 import re
 from typing import Any
 
@@ -114,3 +115,63 @@ def suggestions(declarations_indexed=False):
     if declarations_indexed:
         out["note"] = DECLARED_NOTE
     return out
+
+
+# --- Nested package roots: a monorepo's packages are not discovered, so suggest them. ---------
+
+PACKAGE_MANIFESTS = ("pyproject.toml", "package.json", "requirements.txt")
+# Conventional folders whose children are packages (packages/a, apps/web, services/api, libs/x).
+PACKAGE_CONTAINERS = ("packages", "apps", "services", "libs")
+SKIPPED_DIRS = frozenset(
+    ["node_modules", "venv", ".venv", "vendor", "dist", "build", "site-packages"]
+)
+MAX_DIRS_LISTED = 200
+MAX_SUGGESTED_ROOTS = 20
+NESTED_ROOTS_SEMANTICS = (
+    "suggestions, not scan results: folders below this root that hold a package manifest. Nested "
+    "packages are not discovered; scan each one you need as its own root (scan <root>/<path>)."
+)
+
+
+def _child_dirs(path, budget):
+    try:
+        entries = sorted(os.scandir(path), key=lambda e: e.name)
+    except OSError:
+        return []
+    out = []
+    for entry in entries:
+        if budget[0] <= 0:
+            break
+        budget[0] -= 1
+        if (
+            entry.name.startswith(".")
+            or entry.name in SKIPPED_DIRS
+            or entry.is_symlink()
+        ):
+            continue
+        if entry.is_dir(follow_symlinks=False):
+            out.append(entry)
+    return out
+
+
+def nested_package_roots(root):
+    """Folders one level below root (two inside packages/, apps/, services/, libs/) that hold a
+    package manifest. Bounded; symlinks and hidden or vendored folders are never entered."""
+    budget = [MAX_DIRS_LISTED]
+    found = []
+    for entry in _child_dirs(root, budget):
+        candidates = [entry]
+        if entry.name in PACKAGE_CONTAINERS:
+            candidates += _child_dirs(entry.path, budget)
+        for candidate in candidates:
+            if any(
+                os.path.isfile(os.path.join(candidate.path, m))
+                and not os.path.islink(os.path.join(candidate.path, m))
+                for m in PACKAGE_MANIFESTS
+            ):
+                found.append(os.path.relpath(candidate.path, root).replace(os.sep, "/"))
+    return {
+        "semantics": NESTED_ROOTS_SEMANTICS,
+        "paths": found[:MAX_SUGGESTED_ROOTS],
+        "truncated": len(found) > MAX_SUGGESTED_ROOTS or budget[0] <= 0,
+    }

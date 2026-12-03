@@ -50,7 +50,8 @@ verification, a governance dependency, or an approval mechanism.
 
 If an approved project is a physical monorepo with multiple components (for
 example Security + Eval in one repo), pass each approved component subdirectory
-explicitly to `scan` because nested packages are not auto-discovered. Inspect
+explicitly to `scan` because nested packages are not auto-discovered. A scan of the
+repository root lists candidate folders in `coverage.nested_package_roots_suggested`. Inspect
 `coverage.git_root_relation` and `coverage.git_relative_prefix` on
 `project_card` to distinguish monorepo subdirectories from separate repositories.
 

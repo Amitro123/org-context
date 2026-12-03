@@ -1,6 +1,7 @@
 """Read-only discovery/comparison over declared inventory, not runtime topology."""
 
 import itertools
+import json
 import re
 import threading
 from contextlib import contextmanager
@@ -250,6 +251,53 @@ def near_misses(context, token, eco):
     return {"semantics": NEAR_MISS_SEMANTICS, "names": rows}
 
 
+RELATED_SEMANTICS = (
+    "other declared names that contain the requested token; not matches. An npx binary and the "
+    "package that provides it often differ (npx playwright runs @playwright/test)"
+)
+ACTION_SEMANTICS = (
+    "GitHub Actions a workflow references (uses:), matched on the owner, the repository or "
+    "owner/repository; a lexical reference, not proof the step runs"
+)
+MAX_ACTION_MATCHES = 20
+
+
+def workflow_action_matches(context, token):
+    """Workflows whose `uses:` references name the token as owner, repository or owner/repository."""
+    if "evidence" not in context.tables:
+        return []
+    columns = {r[1] for r in context.db.execute("PRAGMA table_info(evidence)")}
+    if not {"kind", "content"} <= columns:
+        return []
+    want = token.strip().lower()
+    found = []
+    query = (
+        "SELECT p.id AS project_id, p.name AS project_name, e.path, e.content FROM evidence e "
+        "JOIN projects p ON p.id=e.project_id WHERE e.kind='workflow' AND e.content IS NOT NULL "
+        "ORDER BY p.id, e.path"
+    )
+    for row in context.db.execute(query):
+        try:
+            refs = json.loads(row["content"]).get("declared_action_references", [])
+        except (ValueError, AttributeError):
+            continue
+        for ref in dict.fromkeys(r for r in refs if isinstance(r, str)):
+            name = ref.split("@", 1)[0].lower()
+            parts = name.split("/")
+            if want in (name, "/".join(parts[:2]), *parts[:2]):
+                found.append(
+                    {
+                        "project_id": row["project_id"],
+                        "project_name": row["project_name"],
+                        "path": row["path"],
+                        "reference": ref,
+                    }
+                )
+                if len(found) >= MAX_ACTION_MATCHES:
+                    return found
+    return found
+
+
 _snapshot_ids = itertools.count(1)
 _snapshot_lock = threading.Lock()
 
@@ -346,6 +394,29 @@ def call(context: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "No result does not prove absence outside scanned coverage"
                 ],
             }
+            if offset == 0:
+                exact = {(r["ecosystem"], r["name"]) for r in rows}
+                related = [
+                    n
+                    for n in near_misses(context, params[0], eco)["names"]
+                    if (n["ecosystem"], n["name"]) not in exact
+                ]
+                if rows[:limit] and related:
+                    result["related_names"] = {
+                        "semantics": RELATED_SEMANTICS,
+                        "names": related,
+                    }
+                actions = workflow_action_matches(context, technology)
+                if actions:
+                    result["workflow_action_matches"] = {
+                        "semantics": ACTION_SEMANTICS,
+                        "matches": actions,
+                    }
+                    if not rows:
+                        result["unknowns"].append(
+                            "No package declares this name, but workflows reference it as a GitHub "
+                            "Action: see workflow_action_matches"
+                        )
             if not rows[:limit]:
                 result["unknowns"].append(
                     "Matching is exact on a declared package name, not on a product or technology family; an empty result does not mean the product is unused or absent"

@@ -112,10 +112,10 @@
     },
     {
       "lines": [
-        505,
-        505
+        521,
+        521
       ],
-      "sha256": "417b75290f74cb74e96c0c5cea534069464488f7a0d35cb5a561cb971f7d2b5d",
+      "sha256": "96ad11dfa6e866a71bfc820d8b60918a2f3f204db7f2b77f19af25d546ccaccb",
       "source": "claim:capabilities/untrusted-text-fencing#fenced-wiki",
       "target": "file:org_context/wiki_tools.py",
       "type": "ANCHORED_IN"

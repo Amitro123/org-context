@@ -81,7 +81,9 @@ expansion, conditions or matrix).
   `-c`), `ci_install_local_or_url` (URLs, paths, archives, `-e`, `git+`,
   `file:`), `ci_install_unterminated_scalar` (an unclosed quote or bracket hid install-looking text), `ci_install_unsupported` (unparsed arguments, unbalanced quotes, flow-style steps,
   markers, names over 100 or specifiers over 80 characters, logical lines over
-  4096 characters) and `ci_install_over_limit` (beyond 50 rows per file).
+  4096 characters), `ci_install_over_limit` (beyond 50 rows per file) and
+  `ci_install_in_script` (an install inside a quoted script string, such as Python's
+  `['pip', 'install', ...]` or `execSync('npm install ...')`; counted per line, packages not read).
   Values of known value-taking options (`--index-url`, `--registry`, `--target`,
   ...) are consumed and dropped, so credentials in them never reach the inventory.
 - **Gaps:** indirect installs (scripts, `make`, `tox`, `nox`, `pre-commit`,

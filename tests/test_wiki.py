@@ -1009,6 +1009,38 @@ class ScanAndMcpTests(WikiRepo):
         ]
         self.assertEqual(names[-2:], ["search_wiki", "get_wiki_page"])
 
+    def test_search_wiki_matches_claim_ids_word_forms_and_long_statements(self):
+        statement = (
+            "batch() walks the record list once, slices it into equal chunks, keeps their "
+            "original order, and never quarantines any record."
+        )
+        claims = f"""  - id: zeta-retry
+    kind: implements
+    statement: {statement}
+    anchors:
+      - path: src/batch.py
+        sha256: {sha(SOURCE)}
+        lines: [1, 2]
+"""
+        body = "\n## Facts\n\n- `batch()` keeps order [claim:zeta-retry].\n"
+        self.set_page(page(claims=claims, body=body))
+        self.build()
+        self.scan()
+        session = self.session(wiki=True)
+
+        def hits(query):
+            found = self.call(session, "search_wiki", {"query": query})
+            return {r["page_id"]: r["query_tokens_matched"] for r in found["results"]}
+
+        page_id = "capabilities/record-batching"
+        # A claim id is searchable, not only its statement.
+        self.assertEqual(hits("zeta")[page_id], "1/1")
+        # A word past the twelfth of a long statement is still indexed.
+        self.assertEqual(hits("quarantines")[page_id], "1/1")
+        # Word forms meet: plural, -ed, -ing.
+        self.assertEqual(hits("slicing chunk")[page_id], "2/2")
+        self.assertEqual(hits("quarantined")[page_id], "1/1")
+
     def test_search_wiki_for_a_consumer(self):
         pid = self.scan()["project_id"]
         session = self.session(wiki=True)
