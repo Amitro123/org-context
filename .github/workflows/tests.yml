@@ -33,3 +33,22 @@ jobs:
       # Fails only on authoring errors in .org-context/wiki. Code changes under a claim are
       # reported as review items and never fail the build.
       - run: python -m org_context.cli wiki lint .
+
+  diagrams:
+    name: mermaid diagrams render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python .github/scripts/extract_mermaid.py "$RUNNER_TEMP/mmd"
+      - name: Render each diagram (fails on a syntax error)
+        run: |
+          echo '{"args": ["--no-sandbox"]}' > "$RUNNER_TEMP/puppeteer.json"
+          for f in "$RUNNER_TEMP"/mmd/*.mmd; do
+            npx -y @mermaid-js/mermaid-cli@12.2.0 -p "$RUNNER_TEMP/puppeteer.json" -i "$f" -o "$f.svg"
+          done
