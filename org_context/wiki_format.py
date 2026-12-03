@@ -14,7 +14,7 @@ import unicodedata
 from datetime import datetime
 from typing import Any
 
-from .validation import CAP_ID, validate_relpath
+from .validation import SCOPED_CAP_ID, validate_relpath
 from .wiki_yaml import YamlSubsetError
 from .wiki_yaml import parse as parse_yaml
 
@@ -651,7 +651,12 @@ def parse_page(page_path_id, raw):
                 )
             )
     capability_ids = _string_list(
-        meta.get("capability_ids"), "capability_ids", pid, issues, CAP_ID, max_items=20
+        meta.get("capability_ids"),
+        "capability_ids",
+        pid,
+        issues,
+        SCOPED_CAP_ID,
+        max_items=20,
     )
     claims = _claims(meta.get("claims"), pid, issues)
     claim_ids = {c["id"] for c in claims}

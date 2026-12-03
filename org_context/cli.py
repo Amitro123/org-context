@@ -411,6 +411,60 @@ def safe(root, path):
     return path.resolve().is_relative_to(root)
 
 
+def _plugin_capabilities(root, pid, pending, caps):
+    """One capability per Claude Code plugin manifest with a name and description.
+
+    Runs after every org-context.manifest.json capability is known, so an explicit manifest ID
+    always wins a collision, whatever the path order. Appends to ``caps``; returns coverage.
+    """
+    taken = {c[3] for c in caps}
+    skipped = []
+    indexed = 0
+    for rel, doc, eid, sha in sorted(pending, key=lambda item: item[0]):
+        try:
+            decl = skill_frontmatter.plugin_declaration(root, rel, doc)
+            if decl["capability_id"] in taken:
+                raise skill_frontmatter.FrontmatterError("duplicate_capability_id")
+        except skill_frontmatter.FrontmatterError as exc:
+            skipped.append({"path": rel, "reason": exc.reason})
+            continue
+        taken.add(decl["capability_id"])
+        indexed += 1
+        payload = {
+            "source": skill_frontmatter.PLUGIN_DECLARATION_SOURCE,
+            "entrypoints": [
+                {
+                    "path": rel,
+                    "path_status": "observed_local_file",
+                    "file_sha256": sha,
+                    "symbol": None,
+                    "symbol_status": None,
+                }
+            ],
+            "references": [],
+            "out_of_scope": [],
+        }
+        caps.append(
+            (
+                pid,
+                decl["component"],
+                decl["role"],
+                decl["capability_id"],
+                decl["summary"],
+                decl["responsibility"],
+                json.dumps(payload, ensure_ascii=True),
+                eid,
+            )
+        )
+    return {
+        "semantics": skill_frontmatter.PLUGIN_DECLARATION_SOURCE
+        + "; name and description of plugin.json only",
+        "candidates_found": len(pending),
+        "indexed": indexed,
+        "skipped": skipped,
+    }
+
+
 def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
     path = Path(supplied).expanduser()
     if path.is_symlink():
@@ -428,6 +482,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
     omitted: list[dict[str, Any]] = []
     structures: list[dict[str, Any]] = []
     workflow_refs: dict[str, Any] = {}
+    plugin_pending: list[Any] = []
     workflow_mentions: dict[str, Any] = {}
     found = {root / n for n in ALLOWED}
     for pattern in PATTERNS:
@@ -545,6 +600,8 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
                         )
                 content = json.dumps(summary, ensure_ascii=False)
                 kind = "plugin_manifest"
+                if name.endswith("plugin.json"):
+                    plugin_pending.append((name, doc, eid, sha))
             elif name.startswith(".github/workflows/"):
                 workflow_mentions[name] = path_mentions(text)
                 actions = workflow_actions(text, notes)
@@ -609,6 +666,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             for reason, count in sorted(notes.items())
         )
         structures.extend({"path": name, **item} for item in parsed_structures)
+    plugin_coverage = _plugin_capabilities(root, pid, plugin_pending, caps)
     skill_decls, skill_coverage = skill_frontmatter.collect_skill_declarations(
         root, {c[3] for c in caps}, safe
     )
@@ -682,6 +740,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             for k, v in workflow_mentions.items()
         },
         "skill_frontmatter": skill_coverage,
+        "plugin_manifests": plugin_coverage,
     }
     wiki_rows, wiki_coverage = wiki_ingest.collect(root)
     if wiki_coverage is not None:

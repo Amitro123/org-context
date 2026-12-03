@@ -77,11 +77,19 @@ Synthetic example (placeholders only):
 Repositories that already describe their skills do not need a manifest. During `scan`, these
 files (and only these) under the scan root are read:
 
-| Pattern | Role | Component |
-|---|---|---|
-| `skills/*/SKILL.md` | `skill` | scan root name |
-| `plugins/*/skills/*/SKILL.md` | `skill` | the `<plugin>` directory name |
-| `agents/*.md` | `agent` | scan root name |
+| Pattern | Role | Component | `capability_id` |
+|---|---|---|---|
+| `skills/*/SKILL.md` | `skill` | scan root name | `name` |
+| `plugins/*/skills/*/SKILL.md` | `skill` | the `<plugin>` directory name | `<plugin>:<name>` |
+| `plugins/*/agents/*.md` | `agent` | the `<plugin>` directory name | `<plugin>:<name>` |
+| `agents/*.md` | `agent` | scan root name | `name` |
+| `.claude/skills/*/SKILL.md` | `skill` | scan root name | `name` |
+| `.claude/agents/*.md` | `agent` | scan root name | `name` |
+
+A plugin's skills and agents are scoped by the plugin directory, the way Claude Code names them
+(`inspector:verifier`), so two plugins of one marketplace may each ship a `verifier`. Bare ids
+(root, `.claude/`) still collide: the first by path is kept and the next is skipped as
+`duplicate_capability_id`. An id an `org-context.manifest.json` declares always wins.
 
 Only the YAML frontmatter block between the first two `---` lines is parsed (a bounded subset of
 YAML, no dependency), and only three keys are kept: `name` (becomes `capability_id`, must match the
@@ -112,6 +120,20 @@ A file that cannot be used is skipped, never failing the root scan. Skips are re
 capability with that id wins; otherwise the lexically first path wins), `file_limit`.
 
 An invalid `org-context.manifest.json` still fails the whole root scan, skills included.
+
+### Third source: Claude Code plugin manifests
+
+A plugin's behaviour can live entirely in hooks, MCP servers or commands, with no SKILL.md.
+Each `plugin.json` the scan already reads (`.claude-plugin/plugin.json`,
+`plugins/*/.claude-plugin/plugin.json`, `plugins/*/plugin.json`) with a `name` and a `description`
+becomes one capability: `role: plugin`, component the plugin directory (or the scan root name),
+`capability_id` the manifest `name` (bare: it is the namespace of the plugin's own skills, so plugin
+`auditor` and its agent `auditor:auditor` do not collide), `summary` the description, and
+`declaration_source: declared_plugin_manifest`. The checks are those of skill frontmatter: a slug
+`name`, a description of at most 1024 characters with no control or bidi characters. A manifest
+without them is skipped and counted in `coverage.plugin_manifests` (`missing_name`, `invalid_name`,
+`missing_description`, `invalid_field`, `duplicate_capability_id`). `marketplace.json` stays
+evidence only. Hooks, commands and server code are not read.
 
 ## 3. MCP tool: `find_capabilities`
 
