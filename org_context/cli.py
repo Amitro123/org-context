@@ -21,6 +21,7 @@ from . import (
     wiki_audit,
     wiki_fix,
     wiki_fs,
+    wiki_hook,
     wiki_ingest,
 )
 from .capabilities import MANIFEST_FILENAME, parse_capability_manifest
@@ -406,6 +407,24 @@ def parse(name, text):
     return parse_with_notes(name, text)[0]
 
 
+PYTHON_PACKAGE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?")
+
+
+def declared_package_name(name, text):
+    """The package a root pyproject.toml or package.json says this project is, or None."""
+    if name == "pyproject.toml":
+        project = tomllib.loads(text).get("project")
+        value = project.get("name") if isinstance(project, dict) else None
+        if isinstance(value, str) and PYTHON_PACKAGE_NAME.fullmatch(value):
+            return {"ecosystem": "python", "name": normalize(value), "path": name}
+    elif name == "package.json":
+        doc = json.loads(text)
+        value = doc.get("name") if isinstance(doc, dict) else None
+        if isinstance(value, str) and len(value) <= 214 and NPM_NAME.fullmatch(value):
+            return {"ecosystem": "npm", "name": value.lower(), "path": name}
+    return None
+
+
 def safe(root, path):
     relative = path.relative_to(root)
     current = root
@@ -488,6 +507,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
     structures: list[dict[str, Any]] = []
     workflow_refs: dict[str, Any] = {}
     plugin_pending: list[Any] = []
+    declared_names: list[dict[str, str]] = []
     workflow_mentions: dict[str, Any] = {}
     found = {root / n for n in ALLOWED}
     for pattern in PATTERNS:
@@ -564,6 +584,9 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
                 budget["used"] += len(raw)
             text = raw.decode("utf-8")
             extracted, notes, parsed_structures = parse_with_notes(name, text)
+            provided = declared_package_name(name, text)
+            if provided:
+                declared_names.append(provided)
             sha = hashlib.sha256(raw).hexdigest()
             eid = digest(pid + ":" + name + ":" + sha)
             content = None
@@ -746,6 +769,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         },
         "skill_frontmatter": skill_coverage,
         "plugin_manifests": plugin_coverage,
+        "declared_package_names": declared_names,
     }
     nested = nested_package_roots(root)
     if nested["paths"]:
@@ -1044,7 +1068,14 @@ def main(argv=None):
         "build", help="Write index.md and graph.json; refuses on errors"
     )
     w.add_argument("root")
+    wiki_sub.add_parser(
+        "hook",
+        help="Claude Code PostToolUse hook for Read: print the wiki claims anchored in the "
+        "file read (event JSON on stdin; silent when there are none)",
+    )
     args = p.parse_args(argv)
+    if args.command == "wiki" and args.wiki_command == "hook":
+        return wiki_hook.main()
     if args.command == "wiki":
         return wiki_main(p, args)
     db = None

@@ -9,6 +9,18 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -m org_context.cli wiki hook",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

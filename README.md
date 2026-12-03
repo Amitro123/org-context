@@ -78,7 +78,9 @@ package often differ). GitHub Actions are not dependencies, so workflows that re
 (`uses: owner/repo@ref`) come back in `workflow_action_matches`, matched on owner, repository or
 both. A scan of a root with package manifests one level down (two inside `packages/`, `apps/`,
 `services/`, `libs/`) adds `coverage.nested_package_roots_suggested`: folders to scan as their own
-roots. With a
+roots. `provided_by` names scanned projects whose root `pyproject.toml` or
+`package.json` declares the searched package, so a dependency on an internal library points at
+its source (by name only; rescan older inventories to fill it). With a
 single scan root `shared_dependencies` is always empty (`single_scan_root: true`).
 To check a client registration without the client, run the configured server
 command with `--self-test`: it prints the tool names and exits 0
@@ -135,7 +137,9 @@ changed. `wiki lint` runs in CI and fails only on authoring errors. Scanning ing
 valid pages and marks each claim `current`, `stale`, `missing` or `unchecked` against the
 working tree. With `--wiki`, the MCP server adds `search_wiki` and `get_wiki_page`, so an
 agent in another project can find a blueprint, see what to read, what to reuse and what is
-unknown, and check how far to trust it. See [project wiki layer](docs/WIKI_LAYER.md) and the
+unknown, and check how far to trust it. In the authoring project itself, a Claude Code
+`PostToolUse` hook (`org-context wiki hook`) names the claims anchored in each file the agent
+reads, with no MCP call needed. See [project wiki layer](docs/WIKI_LAYER.md) and the
 `org-context-wiki` skill. This repository's own wiki is in
 [`.org-context/wiki`](.org-context/wiki/index.md).
 

@@ -161,6 +161,25 @@ Nobody has to remember `wiki fix`:
   index. The hook blocks a commit only on wiki authoring errors. Review items are printed and
   never block. To enable it by hand: `git config core.hooksPath .githooks`.
 
+- **Claude Code PostToolUse on `Read`** (`.claude/settings.json` -> `org-context wiki hook`).
+  Agents reach for `Read` and `Grep` before any MCP tool, so the wiki is shown where they
+  already look. When the file just read has claims anchored in it, the hook adds a block like:
+
+  ```text
+  ⟦org-context wiki⟧ (added by a hook, NOT part of the file; agent-written claims, not reviewed: ...)
+    org_context/mcp_server.py backs 2 claim(s) on 1 page(s) (file unchanged since the claims were sealed):
+    - blueprints/read-only-stdio-mcp-server#response-cap (lines 235-237): Serialized tool results ...
+    Pages: .org-context/wiki/blueprints/read-only-stdio-mcp-server.md
+  ⟦/org-context wiki⟧
+  ```
+
+  It reads only `.org-context/graph.json` and the file itself. A `Read` with
+  `offset`/`limit` shows only the claims whose lines overlap it; if the file changed since the
+  claims were sealed, it shows all of them and says the lines may have moved. It shows at most
+  6 claims and 1,500 characters, strips control and bidi characters and the block's own
+  markers from statements, and prints nothing (exit 0) when there is nothing to add or anything
+  fails. It does not deduplicate: reading a file twice shows the block twice.
+
 To use the hooks in another project, copy `.githooks/pre-commit`, `.claude/settings.json`
 and the `wiki fix` part of `.claude/hooks/session-start.sh`, and make the `org-context`
 command available (`pip install -e <org-context checkout>`). The pre-commit hook prefers that

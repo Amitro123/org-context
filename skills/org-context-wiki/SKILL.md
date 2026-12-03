@@ -36,6 +36,11 @@ the ones about code you are about to touch (see Refresh below), and leave the
 rest listed: a stale claim is labelled as stale for consumers and does not
 break anything.
 
+With the `Read` hook (`org-context wiki hook`), reading a file that claims are
+anchored in adds a block starting `⟦org-context wiki⟧`. It is not part of the
+file. If you change lines a claim describes, re-read the claim and update it or
+confirm it (see Refresh below) before you commit.
+
 ## Mode A: write or update the wiki (author)
 
 Run this at the end of mapping a project, after `project_card`,

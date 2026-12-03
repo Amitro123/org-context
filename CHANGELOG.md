@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `org-context wiki hook`: a Claude Code PostToolUse hook for `Read` that names the wiki
+  claims anchored in the file read, in a labelled, capped block; enabled in this repository
+- `find_projects_using` `provided_by`: scanned projects whose root manifest declares the
+  searched package name (scan coverage `declared_package_names`), both additive
 - MCP tool contract pinned by `tests/test_mcp_contract.py`, with the additive/breaking policy in
   `docs/VERSIONING.md`
 - CI `dependency audit (pip-audit)` job over the pinned dev extra (review F-8)
