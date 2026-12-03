@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `paired-wiki-eval` skill: a with/without-wiki consumer evaluation with a frozen rubric and preflight checks
+- `org-context wiki audit`: each claim next to its anchored lines, for a reader to check
+- Lint rule L13: code-like terms and quoted phrases of a statement must occur in its anchored
+  lines or an enclosing def/class line (a review item)
 - Agent-maintained project wiki in `.org-context/`: claim-anchored pages, `log.md`,
   generated `index.md` and `graph.json`; see `docs/WIKI_LAYER.md`
 - `org-context wiki fix|lint|anchor|build`; `fix` does all the bookkeeping and returns only

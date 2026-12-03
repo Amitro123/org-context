@@ -182,5 +182,31 @@ class WriteTests(Base):
         self.assertFalse((self.root / "d/link.txt.tmp").exists())
 
 
+class _OnFallback:
+    """Run a whole test class through the path without dir_fd, the one Windows takes.
+
+    A Windows-only divergence (a path through a file reported as missing) once surfaced only in
+    Windows CI; running every case through both paths catches that on Linux.
+    """
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(safe_io, "_DIR_FD", False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+
+class ReadTestsOnFallback(_OnFallback, ReadTests):
+    def test_directory_swapped_for_a_symlink_mid_walk_is_not_followed(self):
+        self.skipTest("the descriptor walk does not exist on the fallback path")
+
+    def test_other_open_errors_propagate(self):
+        self.skipTest("the descriptor walk does not exist on the fallback path")
+
+
+class WriteTestsOnFallback(_OnFallback, WriteTests):
+    pass
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,8 +2,10 @@
 
 An agent that has mapped a project leaves behind a small wiki inside it. A later agent,
 usually in another project, can pull that wiki through MCP when it needs to build something
-similar. No human reviews the pages. A deterministic linter is the gate, and freshness is
-computed from file hashes, not asserted by the author.
+similar. No human reviews the pages. A deterministic linter checks structure and freshness,
+freshness is computed from file hashes rather than asserted by the author, and `wiki audit`
+puts every claim next to its lines so a reader (another agent or a person) can check that the
+lines support the statement, which no linter can fully decide.
 
 Upkeep is one command, `org-context wiki fix <root>`. It does all the bookkeeping and
 returns only what needs judgment. A code change never fails the build: it either is
@@ -69,6 +71,7 @@ fact: "X is not used" fails lint, so open questions go under `## Unknowns`.
 ```sh
 org-context wiki fix <root>                                 # the one command authors run
 org-context wiki fix <root> --confirm <page-id>#<claim-id>  # after re-reading changed code
+org-context wiki audit <root> [--page ID] [--sample N --seed S]  # claims next to their lines
 org-context wiki lint <root>                                # read-only check; CI runs this
 org-context --db inventory.sqlite scan <root>               # ingests valid pages
 python -m org_context.mcp_server --db inventory.sqlite --wiki
@@ -120,6 +123,24 @@ Rules:
 | L10 | `log.md` format and coverage (a warning; `fix` appends entries) |
 | L11 | `index.md` and `graph.json` up to date (a warning; `fix` rebuilds) |
 | L12 | no bidi, zero-width or control characters; no MCP fence markers |
+| L13 | code-like terms and double-quoted phrases of a statement occur in its anchored lines or an enclosing def/class line (a review item) |
+
+## What the checks do not prove
+
+`wiki fix` seals whatever line ranges an author writes. L13 catches a range that stops short of
+a name the statement uses (a flag set on the next line) and a quoted word the lines
+lack. It does not catch a wrong count ("four inputs" where the function takes more), a condition stated
+more broadly than the code, or a reason and scope added in prose. In the first external pilot
+(10 pages, 66 claims, on a private project) `fix` reported nothing, and reading every range found 4 claims and 3 prose
+sentences to correct. `wiki audit` exists for that read: run it on every new or changed page, and
+have an independent reader audit a sample (`--sample 15 --seed <n>`) before a wiki is relied on.
+
+## Measuring whether a wiki helps
+
+The [`paired-wiki-eval`](../skills/paired-wiki-eval/SKILL.md) skill runs one build task in two fresh
+sessions, without the wiki and with the `--wiki` MCP tools, graded against a rubric written from the
+source before either arm runs. It includes the arm prompts, a preflight that stops an arm started in the
+wrong workspace or without the tools, and the Cursor setup steps that a first pilot lost turns on.
 
 ## Automation (hooks)
 

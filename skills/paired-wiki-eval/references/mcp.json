@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "org-context": {
+      "command": "<PY>",
+      "args": ["-m", "org_context.mcp_server", "--db", "<EVAL>/inventory.sqlite", "--wiki"],
+      "env": { "PYTHONPATH": "<ORG_CONTEXT>" }
+    }
+  }
+}

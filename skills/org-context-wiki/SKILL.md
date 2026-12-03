@@ -13,8 +13,15 @@ A project's wiki lives in `<root>/.org-context/`: pages under `wiki/`, plus
 seals anchors with hashes, follows code that moved, fills ids and timestamps,
 writes the log, and rebuilds the index and graph. It prints only what needs
 judgment: `errors` (something you wrote is invalid, with a `fix` hint per rule)
-and `review` (code under a claim changed). Never edit hashes, `generated_at`,
-`source_commit`, `log.md`, `index.md` or `graph.json` by hand.
+and `review` (code under a claim changed, or a claim names something its lines
+do not contain). Never edit hashes, `generated_at`, `source_commit`, `log.md`,
+`index.md` or `graph.json` by hand.
+
+**`wiki fix` seals whatever lines you write.** It checks structure and
+freshness, and (L13) that code-like names and quoted phrases of a statement
+occur in its lines. It cannot tell whether the lines really support a count, a
+condition or a paraphrase. A clean `fix` is not a verified wiki: the audit step
+below is.
 
 The wiki exists for **the next agent**, usually working in another project and
 wanting to build the same thing. Write for that reader: what to read, what to
@@ -88,8 +95,25 @@ Run this at the end of mapping a project, after `project_card`,
    `org-context.manifest.json` in `capability_ids`.
 7. **Run `org-context wiki fix <root>`** and fix every item in `errors` (each
    one names a rule and how to fix it). Repeat until `ok` is true. A deleted
-   page is logged automatically, as is any page you edited.
-8. **Rescan** the root (`org-context --db <db> scan <root>`) so the MCP server
+   page is logged automatically, as is any page you edited. Fix L13 review
+   items too: extend `lines` to the code the statement names, or reword it.
+8. **Audit what you wrote.** Run `org-context wiki audit <root> --page <id>`
+   for every page you created or changed. It prints each statement next to its
+   anchored lines (with the enclosing def/class line). Mark each claim OK,
+   RANGE (the lines stop short, e.g. the value or return is one line further)
+   or WRONG (the statement says more than the lines: a count, a quoted word, a
+   condition, a reason). Fix RANGE and WRONG claims and run `wiki fix` again.
+   The pilot of this flow found about one such claim in ten that `fix` passed.
+   - Write counts ("four inputs") only when the lines show them, and quote
+     words only when the lines contain them.
+   - `## Summary` and `## How to reuse` add no new facts: no reasons, limits or
+     scopes that no claim anchors.
+   - Two ranges in one file need two claims (L2 rejects one claim anchoring the
+     same file twice).
+   - A statement that starts with a backtick must be in double quotes.
+   - Strongest check: a different agent or session audits a sample:
+     `org-context wiki audit <root> --sample 15 --seed <n>`.
+9. **Rescan** the root (`org-context --db <db> scan <root>`) so the MCP server
    serves the new pages.
 
 ### Refresh (review items)

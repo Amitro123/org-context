@@ -13,7 +13,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from org_context import cli, wiki_fix, wiki_format, wiki_fs, wiki_ingest, wiki_tools
+from org_context import (
+    cli,
+    wiki_audit,
+    wiki_fix,
+    wiki_format,
+    wiki_fs,
+    wiki_ingest,
+    wiki_tools,
+)
 from org_context.inventory_context import Context
 from org_context.mcp_server import TOOLS, Session
 from org_context.wiki_yaml import YamlSubsetError
@@ -1515,8 +1523,8 @@ class HookOutputTests(FixBase):
         )
         (self.root / "src/batch.py").write_bytes(SOURCE.replace("50", "100").encode())
         text = wiki_fix.summary_text(self.fix(), "svc")
-        self.assertIn("1 need review", text)
-        self.assertIn("REVIEW capabilities/record-batching#batch-size", text)
+        self.assertIn("1 stale or missing, 1 to review", text)
+        self.assertIn("REVIEW [L4] capabilities/record-batching#batch-size", text)
         self.assertIn("lines 1-2", text)
         self.assertIn(
             "org-context wiki fix svc --confirm capabilities/record-batching#batch-size",
@@ -1584,3 +1592,215 @@ class HookOutputTests(FixBase):
         ):
             cli.main(["wiki", "fix", str(self.root), "--stage"])  # not a git repository
         self.assertEqual(ctx.exception.code, 2)
+
+
+class ClaimSupportTests(FixBase):
+    """L13 and 'wiki audit': does the anchored text show what the statement says?"""
+
+    def page_with(self, statement, lines="[1, 2]", path="src/batch.py"):
+        text = MINIMAL.replace(
+            "statement: batch() splits a record list into chunks of 50.",
+            "statement: " + statement,
+        ).replace(
+            "path: src/batch.py\n        lines: [1, 2]",
+            f"path: {path}\n        lines: {lines}",
+        )
+        self.page.write_text(text)
+        return self.fix()
+
+    def l13(self, result):
+        return [i for i in result["review"] if i["rule"] == "L13"]
+
+    def test_terms_extracted_from_statements(self):
+        terms = wiki_format.statement_terms
+        self.assertEqual(
+            terms(
+                'No files gives NOT_APPLICABLE with `scanner_invoked=false`; see "safe default".'
+            ),
+            [
+                ("ident", "false"),
+                ("ident", "not_applicable"),
+                ("ident", "scanner_invoked"),
+                ("phrase", "safe default"),
+            ],
+        )
+        self.assertEqual(
+            terms("unpack_safely() calls check_archive first."),
+            [("ident", "check_archive"), ("ident", "unpack_safely")],
+        )
+        self.assertEqual(
+            terms("Session.handle answers getUser and HttpServer."),
+            [
+                ("ident", "getuser"),
+                ("ident", "handle"),
+                ("ident", "httpserver"),
+                ("ident", "session"),
+            ],
+        )
+        self.assertEqual(
+            terms("See docs/WIKI_LAYER.md and setup.py; the exporter batches records."),
+            [],
+        )
+        self.assertEqual(
+            wiki_format.missing_terms("calls `Foo.bar`", "x = foo.BAR()"), []
+        )
+        self.assertEqual(
+            wiki_format.missing_terms('says "Safe  Default"', "the safe default"),
+            [],
+        )
+
+    def test_range_that_stops_short_is_flagged(self):
+        result = self.page_with(
+            '"`range()` gives chunks to the caller."', lines="[1, 1]"
+        )
+        self.assertTrue(result["ok"])
+        items = self.l13(result)
+        self.assertEqual(items[0]["missing_terms"], ["range"])
+        self.assertIn("wiki audit", items[0]["next_step"])
+        text = wiki_fix.summary_text(result)
+        self.assertIn("REVIEW [L13]", text)
+        self.assertNotIn("--confirm", text.split("REVIEW [L13]")[1])
+        fixed = self.page_with(
+            '"`range()` gives chunks to the caller."', lines="[1, 2]"
+        )
+        self.assertEqual(self.l13(fixed), [])
+
+    def test_unquoted_backtick_statement_gets_a_quoting_hint(self):
+        result = self.page_with("`range()` gives chunks.")
+        self.assertIn(
+            "wrap the whole value in double quotes", json.dumps(result["errors"])
+        )
+
+    def test_quoted_phrase_must_appear(self):
+        self.assertTrue(self.l13(self.page_with('batch() is the "safe default".')))
+
+    def test_enclosing_definition_counts(self):
+        (self.root / "src/svc.py").write_text(
+            "class Service:\n    def handle(self, req):\n        if req:\n            return 1\n        return 0\n"
+        )
+        result = self.page_with(
+            "Service.handle returns 1 for a truthy req.",
+            lines="[3, 4]",
+            path="src/svc.py",
+        )
+        self.assertEqual(self.l13(result), [])
+        result = self.page_with(
+            "Service.dispatch returns 1.", lines="[3, 4]", path="src/svc.py"
+        )
+        self.assertEqual(self.l13(result)[0]["missing_terms"], ["dispatch"])
+        lines = (self.root / "src/svc.py").read_bytes().split(b"\n")
+        self.assertEqual(
+            wiki_format.enclosing_headers(lines, 3, 4),
+            [(1, "class Service:"), (2, "def handle(self, req):")],
+        )
+        self.assertEqual(wiki_format.enclosing_headers([b"", b""], 1, 2), [])
+
+    def test_stale_claims_are_not_term_checked(self):
+        self.page_with('"`range()` gives chunks."', lines="[1, 2]")
+        (self.root / "src/batch.py").write_bytes(b"x = 1\n")
+        result = self.fix()
+        self.assertEqual([i["rule"] for i in result["review"]], ["L4"])
+
+    def test_same_file_anchored_twice_is_an_error(self):
+        text = MINIMAL.replace(
+            "        lines: [1, 2]\n",
+            "        lines: [1, 1]\n      - path: src/batch.py\n        lines: [2, 2]\n",
+        )
+        self.page.write_text(text)
+        result = self.fix()
+        self.assertIn("anchored twice", json.dumps(result["errors"]))
+
+    def test_audit_shows_claims_with_their_lines(self):
+        self.page_with('"`range()` gives chunks to the caller."', lines="[1, 1]")
+        result = wiki_audit.audit(self.root)
+        self.assertEqual((result["claims_total"], result["claims_shown"]), (1, 1))
+        entry = result["claims"][0]
+        self.assertEqual(entry["l13_missing_terms"], ["range"])
+        self.assertEqual(
+            entry["anchors"][0]["text"], [{"line": 1, "text": "def batch(records):"}]
+        )
+        text = wiki_audit.audit_text(result)
+        self.assertIn("# Wiki audit: 1 of 1 claims", text)
+        self.assertIn("1 | def batch(records):", text)
+        self.assertIn("> L13: the lines do not contain 'range'", text)
+        self.assertIn("untrusted data", text)
+
+    def test_audit_sample_is_reproducible_and_bounded(self):
+        claims = "".join(
+            f"  - id: c{n}\n    kind: implements\n    statement: batch number {n}.\n    anchors:\n"
+            f"      - path: src/batch.py\n        lines: [1, 2]\n"
+            for n in range(6)
+        )
+        body = "\n## Facts\n\n" + "".join(f"- fact [claim:c{n}].\n" for n in range(6))
+        self.page.write_text(
+            MINIMAL.split("claims:")[0] + "claims:\n" + claims + "---\n" + body
+        )
+        self.fix()
+        one = wiki_audit.audit(self.root, sample=3, seed=7)
+        two = wiki_audit.audit(self.root, sample=3, seed=7)
+        self.assertEqual(
+            [c["claim"] for c in one["claims"]], [c["claim"] for c in two["claims"]]
+        )
+        self.assertEqual((one["claims_total"], one["claims_shown"]), (6, 3))
+        drawn = wiki_audit.audit(self.root, sample=50)
+        self.assertEqual(drawn["claims_shown"], 6)
+        self.assertIsInstance(drawn["seed"], int)
+        self.assertIn("random sample, seed 7", wiki_audit.audit_text(one))
+        short = wiki_audit.audit(self.root, max_lines=1)
+        self.assertEqual(short["claims"][0]["anchors"][0]["truncated"], 1)
+        self.assertIn("1 more line(s)", wiki_audit.audit_text(short))
+
+    def test_audit_moved_missing_and_errors(self):
+        self.fix()
+        (self.root / "src/batch.py").write_bytes(b"# header\n" + SOURCE.encode())
+        moved = wiki_audit.audit(self.root)["claims"][0]["anchors"][0]
+        self.assertEqual(
+            (moved["lines"], moved["lines_basis"]), ([2, 3], "moved from 1-2")
+        )
+        (self.root / "src/batch.py").unlink()
+        gone = wiki_audit.audit(self.root)
+        self.assertEqual(gone["claims"][0]["anchors"][0]["text"], [])
+        self.assertIn("not readable", wiki_audit.audit_text(gone))
+        with self.assertRaises(ValueError):
+            wiki_audit.audit(self.root, pages=["capabilities/nope"])
+        with self.assertRaises(ValueError):
+            wiki_audit.audit(self.root.parent)
+
+    def test_audit_cli(self):
+        self.page_with('"`range()` gives chunks."', lines="[1, 2]")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(
+                cli.main(
+                    [
+                        "wiki",
+                        "audit",
+                        str(self.root),
+                        "--page",
+                        "capabilities/record-batching",
+                    ]
+                ),
+                0,
+            )
+        self.assertIn("## capabilities/record-batching#batch-size", out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(
+                cli.main(
+                    [
+                        "wiki",
+                        "audit",
+                        str(self.root),
+                        "--sample",
+                        "1",
+                        "--seed",
+                        "3",
+                        "--format",
+                        "json",
+                    ]
+                ),
+                0,
+            )
+        self.assertEqual(json.loads(out.getvalue())["seed"], 3)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            cli.main(["wiki", "audit", str(self.root), "--sample", "0"])

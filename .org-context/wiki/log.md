@@ -10,3 +10,6 @@
 - 2026-12-02T19:25:58Z | refresh-anchors | blueprints/read-only-stdio-mcp-server | org-context-wiki@1 | a8e3711f307f1b699e3d9ac785daedebbdd75942
 - 2026-12-02T19:25:58Z | refresh-anchors | components/mcp-server | org-context-wiki@1 | a8e3711f307f1b699e3d9ac785daedebbdd75942
 - 2026-12-02T19:26:07Z | update | blueprints/read-only-stdio-mcp-server | org-context-wiki@1 | a8e3711f307f1b699e3d9ac785daedebbdd75942
+- 2026-12-02T20:58:34Z | update | capabilities/untrusted-text-fencing | org-context-wiki@1 | 97b0f794dfe31f9546a8c5f258729b7a0509a378
+- 2026-12-02T20:58:34Z | update | components/mcp-server | org-context-wiki@1 | 97b0f794dfe31f9546a8c5f258729b7a0509a378
+- 2026-12-02T20:58:46Z | update | capabilities/untrusted-text-fencing | org-context-wiki@1 | 97b0f794dfe31f9546a8c5f258729b7a0509a378
