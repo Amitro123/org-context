@@ -249,7 +249,9 @@ class EntryPointFuzzTests(unittest.TestCase):
 
     def test_capability_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            # Resolved, as scan resolves its root: on Windows the temp path can be an 8.3 alias
+            # (RUNNER~1), and every referenced file would then look outside the root.
+            root = Path(tmp).resolve()
             (root / "README.md").write_text("x", encoding="utf-8")
             self.run_target(
                 "manifest", lambda t: parse_capability_manifest(root, t), (ValueError,)
