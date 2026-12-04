@@ -31,6 +31,10 @@ FEATURE_FIELDS = (
     ("workflow_references_by_path", "workflow references in project_card"),
     ("plugin_manifests", "Claude Code plugins in find_capabilities"),
     ("declared_package_names", "provided_by in find_projects_using"),
+    (
+        "library_skill_files",
+        "skills outside Claude Code load paths in find_capabilities",
+    ),
 )
 FRESHNESS = ("current", "stale", "missing", "unchecked")
 

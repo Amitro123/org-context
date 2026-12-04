@@ -85,6 +85,16 @@ files (and only these) under the scan root are read:
 | `agents/*.md` | `agent` | scan root name | `name` |
 | `.claude/skills/*/SKILL.md` | `skill` | scan root name | `name` |
 | `.claude/agents/*.md` | `agent` | scan root name | `name` |
+| `*/SKILL.md`, `*/*/SKILL.md`, `*/*/*/SKILL.md` (skill library, other paths) | `skill` | the top directory name | `<top directory>:<name>` |
+
+The last row covers skill libraries: repositories that keep SKILL.md files where Claude Code does
+not load them from, to copy them into projects or package them later. Such a skill gets
+`load_status: outside_claude_code_load_paths` (every other skill or agent gets
+`claude_code_load_path`), so an agent can tell a library copy from a skill in use. Hidden
+directories and `node_modules`, `vendor`, `build`, `dist`, `site-packages` and `__pycache__` are
+not libraries. Loaded paths are read first; library files share the same file limit after them.
+`same_name_as` lists the other declarations with the same name, with `identical_frontmatter`
+(`null` when the other is a plugin manifest or org-context manifest).
 
 A plugin's skills and agents are scoped by the plugin directory, the way Claude Code names them
 (`inspector:verifier`), so two plugins of one marketplace may each ship a `verifier`. Bare ids

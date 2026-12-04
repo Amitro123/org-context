@@ -210,6 +210,15 @@ flowchart LR
   capabilities; bodies are never read or stored. A plugin's skills and agents are named
   `<plugin>:<name>`, as Claude Code names them, so two plugins may ship the same name.
   Unusable files are skipped and counted in `coverage.skill_frontmatter`.
+- Skill libraries: SKILL.md files outside those load paths (`*/SKILL.md`, `*/*/SKILL.md`,
+  `*/*/*/SKILL.md`; hidden, `node_modules`, `vendor`, `build`, `dist` and `site-packages`
+  directories excluded) are indexed the same way, named `<top directory>:<name>` and marked
+  `load_status: outside_claude_code_load_paths`: Claude Code does not load them from there, so
+  they are a library copy, not a skill in use. Loaded skills keep `claude_code_load_path` and
+  are read first, so a large library never pushes them past the file limit. Every skill or
+  agent lists `same_name_as`: other declarations with its name, and whether their frontmatter
+  is byte-identical (a library copy and the plugin it ships in). Rescan to gain them
+  (`inventory_status` names `library_skill_files`).
 - Claude Code plugin manifests (`plugin.json`): a plugin with a `name` and
   `description` becomes a `role: plugin` capability (`declared_plugin_manifest`), so
   hook-only plugins, MCP servers and commands with no SKILL.md are found too. Skipped
