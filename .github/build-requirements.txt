@@ -1,0 +1,2 @@
+# CI only: the frontend the "package builds and installs" job uses; audited with the dev extra.
+build==1.6.1

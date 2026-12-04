@@ -15,7 +15,7 @@ python -m org_context.cli wiki lint .
 ```
 
 These are the `unittest` CI job's commands. CI also renders the mermaid diagrams, audits the
-pinned dev tools and build backend, and builds and installs the package (see the README,
+pinned dev tools, build backend and build frontend, and builds and installs the package (see the README,
 "Continuous integration"). GitHub Actions are pinned to commit SHAs with the version in a comment;
 Dependabot proposes the updates.
 

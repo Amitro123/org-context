@@ -63,13 +63,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      # The package has no runtime dependencies; this audits the pinned dev extra and the pinned
-      # build backend that CI installs, not the runner's own pip.
+      # The package has no runtime dependencies; this audits the pinned dev extra, the pinned build
+      # backend and the build frontend, with their dependencies, not the runner's own pip.
       - run: python -m pip install pip-audit==2.10.1
       - run: >
           python -c "import tomllib; d = tomllib.load(open('pyproject.toml', 'rb'));
           print('\n'.join(d['project']['optional-dependencies']['dev']
           + d['build-system']['requires']))" > audit-requirements.txt
+      - run: grep -v '^#' .github/build-requirements.txt >> audit-requirements.txt
       - run: python -m pip_audit -r audit-requirements.txt --progress-spinner off
 
   package:
@@ -80,7 +81,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python -m pip install build==1.6.1
+      - run: python -m pip install -r .github/build-requirements.txt
       - run: python -m build --sdist --wheel --outdir dist .
       # A clean venv outside the checkout, so nothing is imported from the source tree.
       - name: Install the wheel and the sdist into clean venvs and run them
@@ -92,6 +93,7 @@ jobs:
             python -m venv venv
             venv/bin/python -m pip install "$artifact"
             venv/bin/org-context --help > /dev/null
+            venv/bin/python -m org_context --help > /dev/null
             rm -f inventory.sqlite
             venv/bin/org-context --db inventory.sqlite scan "$GITHUB_WORKSPACE" > /dev/null
             venv/bin/python -m org_context.mcp_server --db inventory.sqlite --self-test \

@@ -6,6 +6,7 @@
 #     already configured some other way. Elsewhere: print the command, change nothing.
 #  3. Run 'org-context wiki fix' and print its short report: stdout becomes session context, so
 #     the agent starts knowing which claims need review. Never fails the session.
+# Steps 1 and 3 run this checkout's code; see docs/WIKI_LAYER.md, "Trust boundary".
 set -euo pipefail
 
 cd "${CLAUDE_PROJECT_DIR:-.}"
