@@ -153,8 +153,9 @@ Nobody has to remember `wiki fix`:
     never fails the session. When nothing changed it takes about 0.1 s.
   - In cloud sessions only, installs the dev tools (`pip install -e '.[dev]'`) once per
     change of `pyproject.toml` or the script.
-  - Sets `git config core.hooksPath .githooks` once, unless the repository already has a
-    hooks path or a `.git/hooks/pre-commit`.
+  - In cloud sessions only, sets `git config core.hooksPath .githooks` once, unless the
+    repository already has a hooks path or a `.git/hooks/pre-commit`. On a local machine it
+    changes no git config: it prints the command instead, and you decide.
 - **git pre-commit** (`.githooks/pre-commit`) runs `wiki fix . --stage --format text`. The
   bookkeeping for a change (moved lines, log, index, graph) lands in the same commit, and
   that includes `commit -a` and `commit <paths>`, because staging uses the commit's own
