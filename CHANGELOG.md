@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Skip reason `field_too_long` (additive) for a skill, agent, plugin or extension whose
+  `description` or `when_to_use` is over 1024 characters; it was reported as `invalid_field`, which
+  also means a control or bidi character. Found in a pilot on a skill with a 1212-character description
 - `find_capabilities` `partial_matches` and `uncovered_tokens` (additive): when the full matches
   fit on one page, up to five capabilities matching some query tokens in declared text, ranked by
   tokens matched, with initials counted (`matched_by_initials`: `PR` for `pull request`, and the

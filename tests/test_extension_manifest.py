@@ -117,6 +117,7 @@ class ExtensionManifestTests(unittest.TestCase):
                 "i/manifest.json": b"{" + b" " * extension_manifest.MAX_BYTES + b"}",
                 "j/manifest.json": b"\xff\xfe",
                 "k/manifest.json": manifest(permissions="storage"),
+                "l/manifest.json": manifest(name="Long", description="x" * 1025),
             }
         )
         coverage = self.scan()["coverage"]["browser_extensions"]
@@ -134,6 +135,7 @@ class ExtensionManifestTests(unittest.TestCase):
                 "i/manifest.json": "too_large",
                 "j/manifest.json": "malformed_json",
                 "k/manifest.json": "invalid_field",
+                "l/manifest.json": "field_too_long",
             },
         )
         self.assertEqual(coverage["indexed"], 1)

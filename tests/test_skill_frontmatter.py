@@ -177,10 +177,10 @@ class ParseFrontmatterTests(TestCase):
             "---\nname: Bad Name\ndescription: d\n---\n": "invalid_name",
             "---\nname: a\n---\n": "missing_description",
             "---\nname: a\ndescription:\n---\n": "missing_description",
-            "---\nname: a\ndescription: " + "x" * 1025 + "\n---\n": "invalid_field",
+            "---\nname: a\ndescription: " + "x" * 1025 + "\n---\n": "field_too_long",
             "---\nname: a\ndescription: d\nwhen_to_use: "
             + "x" * 1025
-            + "\n---\n": "invalid_field",
+            + "\n---\n": "field_too_long",
             "---\nname: a\ndescription: evil \u202e text\n---\n": "invalid_field",
             '---\nname: a\ndescription: "ctl \\u0001"\n---\n': "invalid_field",
             '---\nname: a\ndescription: "a \\ud800 b"\n---\n': "malformed_frontmatter",
@@ -349,7 +349,7 @@ class SkillScanTests(TestCase):
             ),
             "skills/long/SKILL.md": (
                 "---\nname: long\ndescription: " + "x" * 1025 + "\n---\n",
-                "invalid_field",
+                "field_too_long",
             ),
             "skills/bidi/SKILL.md": (
                 "---\nname: bidi\ndescription: a\u202eb\n---\n",
@@ -369,7 +369,8 @@ class SkillScanTests(TestCase):
         self.assertEqual(
             cov["skipped_by_reason"],
             {
-                "invalid_field": 2,
+                "field_too_long": 1,
+                "invalid_field": 1,
                 "invalid_name": 1,
                 "malformed_frontmatter": 2,
                 "missing_description": 1,

@@ -54,6 +54,7 @@ SKIP_REASONS = (
     "localized_text",
     "missing_description",
     "invalid_field",
+    "field_too_long",
     "duplicate_capability_id",
     "file_limit",
 )
@@ -140,7 +141,7 @@ def parse(data):
         raise _Skip("invalid_name")
     description = _text(doc.get("description"), "missing_description")
     if len(description) > sf.DESCRIPTION_MAX or len(name) > 200:
-        raise _Skip("invalid_field")
+        raise _Skip("field_too_long")
     scripts = doc.get("content_scripts")
     if scripts is not None and not isinstance(scripts, list):
         raise _Skip("invalid_field")

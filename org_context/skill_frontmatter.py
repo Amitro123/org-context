@@ -57,6 +57,7 @@ SKIP_REASONS = (
     "invalid_name",
     "missing_description",
     "invalid_field",
+    "field_too_long",
     "duplicate_capability_id",
     "file_limit",
 )
@@ -290,10 +291,10 @@ def parse_frontmatter(data):
     if not description:
         raise FrontmatterError("missing_description")
     if len(description) > DESCRIPTION_MAX:
-        raise FrontmatterError("invalid_field")
+        raise FrontmatterError("field_too_long")
     when_to_use = _normalize(values.get("when_to_use", ""))
     if len(when_to_use) > WHEN_TO_USE_MAX:
-        raise FrontmatterError("invalid_field")
+        raise FrontmatterError("field_too_long")
     return {
         "name": name,
         "description": description,
@@ -373,7 +374,7 @@ def plugin_declaration(root, rel, doc):
     if not description:
         raise FrontmatterError("missing_description")
     if len(description) > DESCRIPTION_MAX:
-        raise FrontmatterError("invalid_field")
+        raise FrontmatterError("field_too_long")
     return {
         "path": rel,
         "role": "plugin",

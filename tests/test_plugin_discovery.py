@@ -227,7 +227,7 @@ class PluginDiscoveryTests(unittest.TestCase):
                 "plugins/bidi/.claude-plugin/plugin.json": "invalid_field",
                 "plugins/badname/.claude-plugin/plugin.json": "invalid_name",
                 "plugins/noname/.claude-plugin/plugin.json": "missing_name",
-                "plugins/long/.claude-plugin/plugin.json": "invalid_field",
+                "plugins/long/.claude-plugin/plugin.json": "field_too_long",
             },
         )
         self.assertEqual(
