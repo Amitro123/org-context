@@ -35,6 +35,7 @@ FEATURE_FIELDS = (
         "library_skill_files",
         "skills outside Claude Code load paths in find_capabilities",
     ),
+    ("browser_extensions", "browser extensions in find_capabilities"),
 )
 FRESHNESS = ("current", "stale", "missing", "unchecked")
 

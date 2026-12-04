@@ -19,6 +19,7 @@ EVIDENCE_KINDS = (
     "unverified_document",
     "capability_manifest",
     "skill_frontmatter",
+    "extension_manifest",
 )
 # project_card/get_reference_blueprint accept scanned (64-hex) and synthetic reference ids.
 CARD_PROJECT_ID_PATTERN = r"[A-Za-z0-9_-]{1,128}"

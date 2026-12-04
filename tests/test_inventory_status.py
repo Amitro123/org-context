@@ -114,10 +114,12 @@ class StatusTests(unittest.TestCase):
                 "plugin_manifests",
                 "declared_package_names",
                 "library_skill_files",
+                "browser_extensions",
             ],
         )
-        self.assertIn("provided_by", reasons[-2]["affects"])
-        self.assertIn("load paths", reasons[-1]["affects"])
+        self.assertIn("provided_by", reasons[-3]["affects"])
+        self.assertIn("load paths", reasons[-2]["affects"])
+        self.assertIn("browser extensions", reasons[-1]["affects"])
         self.assertIn("Rescan api", out["next_step"])
 
     def test_legacy_database_without_coverage_or_wiki(self):

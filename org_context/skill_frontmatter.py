@@ -302,8 +302,8 @@ def parse_frontmatter(data):
     }
 
 
-def _read_prefix(root, rel):
-    """Read at most FRONTMATTER_MAX_BYTES + 1 bytes without following any symlink on the path."""
+def read_prefix(root, rel, limit=FRONTMATTER_MAX_BYTES):
+    """Read at most ``limit`` + 1 bytes without following any symlink on the path."""
     try:
         fd, _ = safe_io.open_regular(root, rel)
     except safe_io.UnsafePath as exc:
@@ -312,7 +312,7 @@ def _read_prefix(root, rel):
         ) from None
     try:
         chunks = []
-        remaining = FRONTMATTER_MAX_BYTES + 1
+        remaining = limit + 1
         while remaining > 0:
             chunk = os.read(fd, remaining)
             if not chunk:
@@ -348,7 +348,7 @@ def capability_id(component, name, rel, library=False):
     return name
 
 
-def _library_candidate(rel):
+def library_candidate(rel):
     parts = rel.split("/")[:-1]
     return not any(p.startswith(".") or p in LIBRARY_SKIPPED_DIRS for p in parts)
 
@@ -410,7 +410,7 @@ def collect_skill_declarations(root, taken_ids, is_safe):
             break
         for path in root.glob(pattern):
             rel = path.relative_to(root).as_posix()
-            if rel in loaded or not _library_candidate(rel):
+            if rel in loaded or not library_candidate(rel):
                 continue
             if len(candidates) + len(library) >= MAX_SKILL_CANDIDATES:
                 truncated = True
@@ -439,7 +439,7 @@ def collect_skill_declarations(root, taken_ids, is_safe):
                     raise FrontmatterError("symlink")
                 if not path.is_file():
                     raise FrontmatterError("not_a_file")
-                data = _read_prefix(root, rel)
+                data = read_prefix(root, rel)
             except OSError:
                 raise FrontmatterError("read_error") from None
             parsed = parse_frontmatter(data)

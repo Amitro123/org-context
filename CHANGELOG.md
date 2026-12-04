@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Browser extensions: a `manifest.json` with `manifest_version` 2 or 3 (scan root to three
+  directories deep; hidden and dependency directories skipped) becomes a capability with role
+  `browser-extension`, `declaration_source: declared_extension_manifest`, the slugged `name` as
+  `capability_id`, `description` as `summary`, and the declared permissions, host permissions and
+  content-script matches in `responsibility`. A separate bounded pass: an unusable file is skipped
+  with a reason in coverage `browser_extensions`, never failing the scan; other `manifest.json`
+  files (web app manifests) are counted as `not_extension_manifests`. Evidence kind
+  `extension_manifest` (a new `evidence_kind` enum value); `inventory_status` recommends a rescan
+  for older scans. All additive. Found in a pilot on a repository whose Chrome extension was
+  invisible to `find_capabilities`
 - Skill libraries: SKILL.md files outside Claude Code load paths (`*/SKILL.md` to
   `*/*/*/SKILL.md`) are indexed as `<top directory>:<name>` with `load_status:
   outside_claude_code_load_paths`; loaded skills get `claude_code_load_path` and are read first.
