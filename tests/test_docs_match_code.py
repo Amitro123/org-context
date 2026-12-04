@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 from org_context.mcp_server import Session
-from org_context.skill_frontmatter import SKILL_PATTERNS
+from org_context.skill_frontmatter import LIBRARY_PATTERNS, SKILL_PATTERNS
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
@@ -58,7 +58,7 @@ class DocsMatchCodeTests(unittest.TestCase):
     def test_every_skill_pattern_is_documented(self):
         for doc in (README, ROOT / "docs" / "CAPABILITY_MANIFEST.md"):
             text = read(doc)
-            for pattern, _ in SKILL_PATTERNS:
+            for pattern in [p for p, _ in SKILL_PATTERNS] + list(LIBRARY_PATTERNS):
                 self.assertTrue(
                     pattern in text, f"{doc.name} does not mention {pattern}"
                 )

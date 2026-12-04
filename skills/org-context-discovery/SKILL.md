@@ -84,7 +84,10 @@ budget. This skill does not change permissions or enable evidence-body access.
      capability manifest or skill frontmatter indexes labels and paths only: when
      `coverage.not_indexed_path_patterns_suggested.capability_declarations_indexed`
      is true, files it does not list, and the contents of those it does, are still
-     not indexed.
+     not indexed. A skill with `load_status: outside_claude_code_load_paths` sits in
+     a skill library: Claude Code does not load it from there, so it is a copy to
+     reuse, not proof the skill is in use. `same_name_as` names the loaded copy, if
+     any, and whether the two are identical.
    - **Reading an empty page.** `find_projects_using`, `shared_dependencies`
      and `find_capabilities` add `empty_result` to an empty page, with the scope
      asked and counts of the mapped sources in that scope. Its `kind` tells three

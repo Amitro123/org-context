@@ -716,3 +716,109 @@ class SkillScanTests(TestCase):
         )
         self.assertFalse(res["isError"])
         self.assertIn("skills/reviewer/SKILL.md", res["content"][0]["text"])
+
+
+class LibrarySkillTests(SkillScanTests):
+    """SKILL.md files outside Claude Code load paths: a skill library. Synthetic fixtures."""
+
+    def _library_fixture(self):
+        loaded = _skill("redactor", "Lints for private data before publishing")
+        self._write("plugins/alpha/skills/redactor/SKILL.md", loaded)
+        self._write("library/redactor/SKILL.md", loaded)
+        self._write(
+            "library/ledger-audit/SKILL.md",
+            _skill("ledger-audit", "Checks invoice ledgers against budgets"),
+        )
+        self._write("standalone/SKILL.md", _skill("standalone", "Guards a release"))
+        self._write(
+            "kits/group/nested/SKILL.md", _skill("nested", "Builds dashboard tiles")
+        )
+
+    def test_library_skills_are_found_and_marked(self):
+        self._library_fixture()
+        res = cli.scan(self.db, self.root)
+        cov = res["coverage"]
+        self.assertEqual(cov["library_skill_files"], 4)
+        self.assertEqual(cov["skill_frontmatter"]["library_indexed"], 4)
+        out = self._find({"query": "invoice ledgers"})
+        (item,) = out["results"]
+        self.assertEqual(item["capability_id"], "library:ledger-audit")
+        self.assertEqual(item["component"], "library")
+        self.assertEqual(item["role"], "skill")
+        self.assertEqual(item["load_status"], "outside_claude_code_load_paths")
+        self.assertEqual(item["declaration_source"], "declared_skill_frontmatter")
+        for query, cap_id in (
+            ("guards a release", "standalone:standalone"),
+            ("dashboard tiles", "kits:nested"),
+        ):
+            (item,) = self._find({"query": query})["results"]
+            self.assertEqual(item["capability_id"], cap_id)
+            self.assertEqual(item["load_status"], "outside_claude_code_load_paths")
+
+    def test_a_library_copy_names_the_loaded_skill_and_vice_versa(self):
+        self._library_fixture()
+        self._write(
+            "skills/redactor/SKILL.md", _skill("redactor", "A different description")
+        )
+        cli.scan(self.db, self.root)
+        by_id = {
+            r["capability_id"]: r for r in self._find({"query": "redactor"})["results"]
+        }
+        self.assertEqual(
+            by_id["alpha:redactor"]["load_status"], "claude_code_load_path"
+        )
+        self.assertEqual(
+            sorted(
+                (x["capability_id"], x["identical_frontmatter"])
+                for x in by_id["library:redactor"]["same_name_as"]
+            ),
+            [("alpha:redactor", True), ("redactor", False)],
+        )
+        self.assertIn(
+            {"capability_id": "library:redactor", "identical_frontmatter": True},
+            by_id["alpha:redactor"]["same_name_as"],
+        )
+
+    def test_hidden_and_vendored_directories_are_not_libraries(self):
+        for rel in (
+            "node_modules/pkg/SKILL.md",
+            ".cache/kit/SKILL.md",
+            "kits/build/x/SKILL.md",
+            "kits/.hidden/SKILL.md",
+            "a/b/c/d/SKILL.md",  # deeper than the patterns
+        ):
+            self._write(rel, _skill("ignored", "Must not be indexed"))
+        res = cli.scan(self.db, self.root)
+        self.assertEqual(res["coverage"]["library_skill_files"], 0)
+        self.assertEqual(res["capability_count"], 0)
+
+    def test_loaded_skills_keep_their_place_ahead_of_a_large_library(self):
+        for n in range(sf.MAX_SKILL_FILES):
+            self._write(f"aaa-library/s{n:02d}/SKILL.md", _skill(f"s{n:02d}", "Lib"))
+        self._write("skills/zeta/SKILL.md", _skill("zeta", "Loaded skill"))
+        res = cli.scan(self.db, self.root)
+        block = res["coverage"]["skill_frontmatter"]
+        self.assertEqual(block["skipped_by_reason"], {"file_limit": 1})
+        self.assertEqual(
+            [r["capability_id"] for r in self._find({"query": "zeta"})["results"]],
+            ["zeta"],
+        )
+
+    def test_a_library_directory_name_that_cannot_be_a_namespace_is_skipped(self):
+        self._write("_drafts/x/SKILL.md", _skill("x", "Draft skill"))
+        res = cli.scan(self.db, self.root)
+        self.assertEqual(
+            res["coverage"]["skill_frontmatter"]["skipped"],
+            [{"path": "_drafts/x/SKILL.md", "reason": "invalid_path"}],
+        )
+
+    def test_other_sources_report_no_load_status(self):
+        self._write("plugins/alpha/.claude-plugin/plugin.json", "{}")
+        self._write(
+            "plugins/alpha/.claude-plugin/plugin.json",
+            json.dumps({"name": "alpha", "description": "Alpha tools"}),
+        )
+        cli.scan(self.db, self.root)
+        (item,) = self._find({"query": "alpha tools"})["results"]
+        self.assertIsNone(item["load_status"])
+        self.assertEqual(item["same_name_as"], [])

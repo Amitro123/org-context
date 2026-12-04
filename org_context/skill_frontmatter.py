@@ -22,6 +22,16 @@ SKILL_PATTERNS = (
     (".claude/skills/*/SKILL.md", "skill"),
     (".claude/agents/*.md", "agent"),
 )
+# Skill libraries keep SKILL.md files where Claude Code does not load them from (copied into
+# projects or packaged later). Indexed too, marked load_status outside_claude_code_load_paths,
+# so a search finds them and an agent can tell a library copy from a loaded skill.
+LIBRARY_PATTERNS = ("*/SKILL.md", "*/*/SKILL.md", "*/*/*/SKILL.md")
+LIBRARY_SKIPPED_DIRS = frozenset(
+    ["node_modules", "vendor", "site-packages", "dist", "build", "__pycache__"]
+)
+LOADED = "claude_code_load_path"
+LIBRARY = "outside_claude_code_load_paths"
+_NAMESPACE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 FRONTMATTER_MAX_BYTES = 16384
 FRONTMATTER_MAX_LINES = 200
 MAX_SKILL_CANDIDATES = 256
@@ -314,8 +324,13 @@ def _read_prefix(root, rel):
         os.close(fd)
 
 
-def _component(root, rel):
+def _component(root, rel, library=False):
     parts = rel.split("/")
+    if library:
+        # The top directory names the library: <library>:<name>, like a plugin's namespace.
+        if not _NAMESPACE.fullmatch(parts[0]):
+            raise FrontmatterError("invalid_path")
+        return parts[0]
     if parts[0] == "plugins":
         plugin = parts[1]
         if not plugin.isprintable() or not 1 <= len(plugin) <= 128:
@@ -324,10 +339,18 @@ def _component(root, rel):
     return root.name
 
 
-def capability_id(component, name, rel):
+def capability_id(component, name, rel, library=False):
     """Claude Code's own form: a plugin's skills and agents are `<plugin>:<name>`, so two plugins may
-    each ship a `verifier`; root and `.claude/` declarations keep the bare name."""
-    return f"{component}:{name}" if rel.split("/")[0] == "plugins" else name
+    each ship a `verifier`; root and `.claude/` declarations keep the bare name. A library skill
+    is `<top directory>:<name>`, so it never collides with the loaded skill it is a copy of."""
+    if library or rel.split("/")[0] == "plugins":
+        return f"{component}:{name}"
+    return name
+
+
+def _library_candidate(rel):
+    parts = rel.split("/")[:-1]
+    return not any(p.startswith(".") or p in LIBRARY_SKIPPED_DIRS for p in parts)
 
 
 def plugin_declaration(root, rel, doc):
@@ -375,15 +398,31 @@ def collect_skill_declarations(root, taken_ids, is_safe):
             if len(candidates) >= MAX_SKILL_CANDIDATES:
                 truncated = True
                 break
-            candidates.append((path.relative_to(root).as_posix(), path, role))
+            candidates.append((path.relative_to(root).as_posix(), path, role, False))
         if truncated:
             break
     candidates.sort(key=lambda item: item[0])
+    # Loaded skills first, so a large library never pushes them past the file limit.
+    loaded = {item[0] for item in candidates}
+    library: list[Any] = []
+    for pattern in LIBRARY_PATTERNS:
+        if truncated:
+            break
+        for path in root.glob(pattern):
+            rel = path.relative_to(root).as_posix()
+            if rel in loaded or not _library_candidate(rel):
+                continue
+            if len(candidates) + len(library) >= MAX_SKILL_CANDIDATES:
+                truncated = True
+                break
+            library.append((rel, path, "skill", True))
+    library.sort(key=lambda item: item[0])
+    candidates.extend(library)
 
     taken = set(taken_ids)
     declarations = []
     skipped = []
-    for index, (rel, path, role) in enumerate(candidates):
+    for index, (rel, path, role, is_library) in enumerate(candidates):
         try:
             if index >= MAX_SKILL_FILES:
                 raise FrontmatterError("file_limit")
@@ -394,7 +433,7 @@ def collect_skill_declarations(root, taken_ids, is_safe):
                     raise _PathError("invalid_path")
             except (_PathError, UnicodeEncodeError):
                 raise FrontmatterError("invalid_path") from None
-            component = _component(root, rel)
+            component = _component(root, rel, is_library)
             try:
                 if not is_safe(root, path):
                     raise FrontmatterError("symlink")
@@ -404,7 +443,7 @@ def collect_skill_declarations(root, taken_ids, is_safe):
             except OSError:
                 raise FrontmatterError("read_error") from None
             parsed = parse_frontmatter(data)
-            cap_id = capability_id(component, parsed["name"], rel)
+            cap_id = capability_id(component, parsed["name"], rel, is_library)
             if cap_id in taken:
                 raise FrontmatterError("duplicate_capability_id")
         except FrontmatterError as exc:
@@ -422,6 +461,7 @@ def collect_skill_declarations(root, taken_ids, is_safe):
                 "summary": parsed["description"],
                 "responsibility": parsed["when_to_use"],
                 "frontmatter_sha256": parsed["frontmatter_sha256"],
+                "load_status": LIBRARY if is_library else LOADED,
             }
         )
 
@@ -430,6 +470,8 @@ def collect_skill_declarations(root, taken_ids, is_safe):
         by_reason[item["reason"]] = by_reason.get(item["reason"], 0) + 1
     coverage = {
         "patterns_checked": [pattern for pattern, _ in SKILL_PATTERNS],
+        "library_patterns_checked": list(LIBRARY_PATTERNS),
+        "library_skipped_directories": sorted(LIBRARY_SKIPPED_DIRS) + [".*"],
         "fields_read": list(FIELDS),
         "semantics": DECLARATION_SOURCE + "; frontmatter only, bodies not read",
         "limits": {
@@ -439,7 +481,9 @@ def collect_skill_declarations(root, taken_ids, is_safe):
             "max_candidates": MAX_SKILL_CANDIDATES,
         },
         "candidates_found": len(candidates),
+        "library_candidates_found": len(library),
         "indexed": len(declarations),
+        "library_indexed": sum(d["load_status"] == LIBRARY for d in declarations),
         "skipped": skipped[:MAX_SKIPPED_LISTED],
         "skipped_count": len(skipped),
         "skipped_by_reason": dict(sorted(by_reason.items())),

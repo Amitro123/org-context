@@ -698,8 +698,27 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
     skill_decls, skill_coverage = skill_frontmatter.collect_skill_declarations(
         root, {c[3] for c in caps}, safe
     )
+    # The same bare name declared twice (a library copy and the plugin it ships in, say): each
+    # declaration names the others, and whether skill frontmatter is byte-identical.
+    by_name: dict[str, list[tuple[str, str | None]]] = {}
+    for cap in caps:
+        by_name.setdefault(cap[3].rsplit(":", 1)[-1], []).append((cap[3], None))
+    for decl in skill_decls:
+        by_name.setdefault(decl["capability_id"].rsplit(":", 1)[-1], []).append(
+            (decl["capability_id"], decl["frontmatter_sha256"])
+        )
     for decl in skill_decls:
         sha = decl["frontmatter_sha256"]
+        same_name = [
+            {
+                "capability_id": other,
+                "identical_frontmatter": None
+                if other_sha is None
+                else other_sha == sha,
+            }
+            for other, other_sha in by_name[decl["capability_id"].rsplit(":", 1)[-1]]
+            if other != decl["capability_id"]
+        ]
         eid = digest(pid + ":" + decl["path"] + ":" + sha)
         records.append(
             (
@@ -726,6 +745,8 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             ],
             "references": [],
             "out_of_scope": [],
+            "load_status": decl["load_status"],
+            "same_name_as": same_name,
         }
         caps.append(
             (
@@ -768,6 +789,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             for k, v in workflow_mentions.items()
         },
         "skill_frontmatter": skill_coverage,
+        "library_skill_files": skill_coverage["library_candidates_found"],
         "plugin_manifests": plugin_coverage,
         "declared_package_names": declared_names,
     }

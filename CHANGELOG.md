@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Skill libraries: SKILL.md files outside Claude Code load paths (`*/SKILL.md` to
+  `*/*/*/SKILL.md`) are indexed as `<top directory>:<name>` with `load_status:
+  outside_claude_code_load_paths`; loaded skills get `claude_code_load_path` and are read first.
+  `find_capabilities` results add `load_status` and `same_name_as` (other declarations with the
+  name, with `identical_frontmatter`). Coverage `library_skill_files`; `inventory_status`
+  recommends a rescan for older scans. All additive. Found in a pilot on a skill-library
+  repository, where 19 of 22 skills were invisible and an empty search looked like "no match"
 - CI `package builds and installs` job: sdist and wheel built, each installed into a clean venv
   and run (CLI, `mcp_server --self-test`) (code review #7)
 - `tests/test_docs_match_code.py`: every skill pattern, MCP tool and CI job is named in the docs,
