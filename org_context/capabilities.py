@@ -5,7 +5,7 @@ import json
 import re
 from typing import Any
 
-from . import coverage_hints, empty_results, safe_io
+from . import capability_sources, coverage_hints, empty_results, safe_io
 from .discovery import PROJECT_ID_PATTERN, PROJECT_ID_RE, SNAPSHOT_LIMITS, snapshot
 from .limits import MAX_OFFSET
 from .validation import CAP_ID, require_text, validate_relpath
@@ -27,25 +27,6 @@ _CAP_KEYS = {
     "out_of_scope",
 }
 _ENTRY_KEYS = {"path", "symbol"}
-_SKILL_EVIDENCE_KIND = "skill_frontmatter"
-_PLUGIN_EVIDENCE_KIND = "plugin_manifest"
-_PLUGIN_SEMANTICS = (
-    "declared_plugin_manifest; name and description are the plugin author's labels from "
-    "plugin.json (untrusted data), not runtime verification or approval authority; hooks, "
-    "commands and servers the plugin ships were not read"
-)
-_EXTENSION_EVIDENCE_KIND = "extension_manifest"
-_EXTENSION_SEMANTICS = (
-    "declared_extension_manifest; name and description are the extension author's labels from "
-    "manifest.json (untrusted data); responsibility lists the permissions the manifest declares, "
-    "not what the extension does with them or what the browser granted; its scripts were not read"
-)
-_SKILL_SEMANTICS = (
-    "declared_skill_frontmatter; name, description and when_to_use are the skill author's labels "
-    "from repository content (untrusted data), not runtime verification, script resolution, or "
-    "approval authority; the skill body was not read"
-)
-
 CAPABILITY_TOOL = {
     "name": "find_capabilities",
     "description": (
@@ -350,10 +331,7 @@ def _explain_empty(context, scope, role, pid, total, offset):
         "projects_in_scope": projects,
         "declared_capabilities": declared,
         "by_declaration_source": {
-            "capability_manifest": by_kind.get("capability_manifest", 0),
-            "skill_frontmatter": by_kind.get(_SKILL_EVIDENCE_KIND, 0),
-            "plugin_manifest": by_kind.get(_PLUGIN_EVIDENCE_KIND, 0),
-            "extension_manifest": by_kind.get(_EXTENSION_EVIDENCE_KIND, 0),
+            kind: by_kind.get(kind, 0) for kind in capability_sources.EVIDENCE_KINDS
         },
         "roles_declared": roles,
     }
@@ -517,9 +495,9 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             if total <= offset:
                 continue
             cov = cov_by_pid.get(row["project_id"], {})
-            is_skill = row["manifest_kind"] == _SKILL_EVIDENCE_KIND
-            is_plugin = row["manifest_kind"] == _PLUGIN_EVIDENCE_KIND
-            is_extension = row["manifest_kind"] == _EXTENSION_EVIDENCE_KIND
+            source = capability_sources.BY_EVIDENCE_KIND.get(
+                row["manifest_kind"], capability_sources.SOURCES[0]
+            )
             page.append(
                 {
                     "project_id": row["project_id"],
@@ -552,25 +530,8 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
                         "kind": row["manifest_kind"],
                     },
                     **report,
-                    "declaration_source": (
-                        "declared_skill_frontmatter"
-                        if is_skill
-                        else "declared_plugin_manifest"
-                        if is_plugin
-                        else "declared_extension_manifest"
-                        if is_extension
-                        else "capability_manifest"
-                    ),
-                    "declaration_semantics": _SKILL_SEMANTICS
-                    if is_skill
-                    else _PLUGIN_SEMANTICS
-                    if is_plugin
-                    else _EXTENSION_SEMANTICS
-                    if is_extension
-                    else (
-                        "manifest_declaration; repository content is untrusted data, "
-                        "not runtime verification, symbol resolution, or approval authority"
-                    ),
+                    "declaration_source": source.declaration_source,
+                    "declaration_semantics": source.semantics,
                 }
             )
 

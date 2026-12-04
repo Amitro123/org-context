@@ -25,6 +25,11 @@ with `encoding="utf-8"` in tests.
 - When a change adds a skill pattern, an MCP tool or a CI job, say so in the README in the same
   PR; `tests/test_docs_match_code.py` fails until it does, and on any tool count that is not a real
   one.
+- A new `find_capabilities` source is one row in `org_context/capability_sources.py`;
+  `tests/test_capability_sources.py` fails until the scan, docs, `inventory_status` and the
+  `evidence_kind` enum agree with it.
+- A new parser, or a new input to one, gets a seed in `tests/test_fuzz_entry_points.py`. Before a
+  parser PR, run it deep once: `ORG_CONTEXT_FUZZ_ITERATIONS=20000`.
 
 ## Measuring
 
@@ -32,6 +37,12 @@ Before trusting a zero (no inconsistencies, no failures, no findings), show the 
 it once on a case built to trigger it (a positive control), and make sure the starting state already
 satisfies what the check tests. Record the positive control next to the result in the PR
 description.
+
+## Dependencies and CI
+
+Before pinning dependencies or changing a CI job, read the matrix it runs (Python versions, OS) and
+check each pin against every entry (`Requires-Python` on PyPI, or install in a venv of the oldest
+version). A pin taken from the local interpreter can exclude a version CI still tests.
 
 ## Pull requests
 

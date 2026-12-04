@@ -24,3 +24,5 @@
 - 2026-12-04T08:06:28Z | refresh-anchors | components/mcp-server | org-context-wiki@1 | 7f5b2404b24b512173dc30cbd7fee92afcfeb268
 - 2026-12-04T22:04:32Z | refresh-anchors | blueprints/read-only-stdio-mcp-server | org-context-wiki@1 | a9147273508cb19934755a468375427aac131132
 - 2026-12-04T22:04:32Z | refresh-anchors | components/mcp-server | org-context-wiki@1 | a9147273508cb19934755a468375427aac131132
+- 2026-12-04T22:39:36Z | refresh-anchors | blueprints/read-only-stdio-mcp-server | org-context-wiki@1 | 41807c1a698d3f6d18c6d249cd414ba8b27169be
+- 2026-12-04T22:39:36Z | refresh-anchors | components/mcp-server | org-context-wiki@1 | 41807c1a698d3f6d18c6d249cd414ba8b27169be

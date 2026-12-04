@@ -123,8 +123,9 @@ false when nothing is scanned. Then
 optional root `org-context.manifest.json` files, Claude Code skill and agent
 frontmatter (`name`, `description`, `when_to_use` only), plugin manifests and browser
 extension manifests; see
-[capability manifest](docs/CAPABILITY_MANIFEST.md)), and
-`get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
+[capability manifest](docs/CAPABILITY_MANIFEST.md); each result's `declaration_source` is
+`capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest` or
+`declared_extension_manifest`), and `get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
 default 50); follow `next_offset` while `has_more` is true.
 The latter returns `not_available` for a real scanned project without a linked
 blueprint; it does not invent one. With `--wiki`, it returns the project's wiki
