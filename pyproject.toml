@@ -25,7 +25,7 @@ dependencies = []
 [project.optional-dependencies]
 # Exact pins: every tool here decides whether CI passes, so a new version arrives only through
 # a Dependabot PR with its own CI run, never silently.
-dev = ["pyyaml==6.0.3", "ruff==0.17.6", "mypy==2.4.1", "coverage==7.18.0"]
+dev = ["pyyaml==6.0.4", "ruff==0.17.6", "mypy==2.4.1", "coverage==7.18.0"]
 
 [project.urls]
 Homepage = "https://github.com/Amitro123/org-context"
