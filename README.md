@@ -324,8 +324,11 @@ A GitHub Actions workflow runs `ruff format --check`, `ruff check`, mypy (with
 `check_untyped_defs`), the unittest suite with coverage of at least 95%, and
 `org-context wiki lint .` on Ubuntu and Windows with Python 3.11, 3.12 and 3.13 (the
 `unittest` jobs). The `mermaid diagrams render` job renders every mermaid diagram in the
-README and `docs/`, and the `dependency audit (pip-audit)` job checks the pinned dev tools for
-known vulnerabilities. A passing run
+README and `docs/` with mermaid-cli installed from `.github/mermaid/package-lock.json`, the
+`dependency audit (pip-audit)` job checks the pinned dev tools and build backend for known
+vulnerabilities, and the `package builds and installs` job builds the sdist and wheel, installs
+each into a clean venv and runs the CLI and `mcp_server --self-test` from it. Actions are pinned
+to commit SHAs. A passing run
 reports results for those combinations only; it is not a security review or a
 production-readiness claim.
 The workflow also installs PyYAML for one test only

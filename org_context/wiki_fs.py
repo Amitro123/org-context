@@ -230,6 +230,29 @@ def lint(root):
     return wf.report(pages, states, issues, include_generated=True)
 
 
+class WikiConflict(ValueError):
+    """A wiki file changed between being read and being rewritten."""
+
+
+CONFLICT_READ_LIMIT = 16_000_000
+
+
+def _write_unchanged(root, relative, text, expected):
+    """Write text only if the file still holds `expected` (None: it did not exist).
+
+    Atomic replacement prevents torn files but not lost updates: an author's edit made while
+    fix was running would be replaced by text derived from the older copy. Checking just
+    before the write leaves only that instant open, without a lock file in the repository.
+    """
+    current, _ = _read_small(root, relative, CONFLICT_READ_LIMIT)
+    if current != expected:
+        raise WikiConflict(
+            f"{relative} changed while 'wiki fix' was running; it was not overwritten. "
+            "Run 'org-context wiki fix' again."
+        )
+    _write(root, relative, text)
+
+
 def _write(root, relative, text):
     try:
         safe_io.write_text_atomic(root, relative, text)

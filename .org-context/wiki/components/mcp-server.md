@@ -5,8 +5,8 @@ page_type: component
 summary: Serves the scanned SQLite inventory to coding agents over newline-delimited JSON-RPC on stdio, read-only, with opt-in tools behind flags.
 tags: [mcp, json-rpc, stdio, sqlite, read-only]
 related_pages: [capabilities/untrusted-text-fencing, blueprints/read-only-stdio-mcp-server]
-source_commit: e91310e73a6e1df078af70b54d504cf31c02ac0d
-generated_at: 2026-12-03T23:41:07Z
+source_commit: 7f5b2404b24b512173dc30cbd7fee92afcfeb268
+generated_at: 2026-12-04T08:06:28Z
 generator: org-context-wiki@1
 claims:
   - id: stdio-framing
@@ -14,16 +14,16 @@ claims:
     statement: serve() reads one newline-delimited frame at a time, capped at MAX_LINE + 1 bytes, answers oversized frames with -32600 and drops the stream past HARD_LIMIT.
     anchors:
       - path: org_context/mcp_server.py
-        lines: [266, 296]
-        sha256: 0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e
+        lines: [289, 319]
+        sha256: 798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7
         snippet_sha256: b2723bb919b8b9dcc255c3722a12967a3ff40b390ae6367a0615a882aea778d2
   - id: parse-errors
     kind: implements
     statement: Each frame is decoded as strict UTF-8 and parsed as JSON; decode or parse failures return a -32700 error instead of ending the session.
     anchors:
       - path: org_context/mcp_server.py
-        lines: [297, 303]
-        sha256: 0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e
+        lines: [320, 326]
+        sha256: 798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7
         snippet_sha256: ea8b722b9d8689adb17b74d26d76ef5bacbf4f35ecee405ab853d849e6d5b1b0
   - id: read-only-db
     kind: implements
@@ -39,7 +39,7 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [34, 36]
-        sha256: 0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e
+        sha256: 798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7
         snippet_sha256: d5e3b5d9523a2c45344baf5b9636c1761f1b29807307a8d6f64593b86fe6a8d0
   - id: opt-in-tools
     kind: implements
@@ -47,15 +47,15 @@ claims:
     anchors:
       - path: org_context/mcp_server.py
         lines: [104, 115]
-        sha256: 0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e
+        sha256: 798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7
         snippet_sha256: 4fbf3a6193d9e0f755068859276fabfa75afa080a23f3773102230316887a2ce
   - id: self-test
     kind: implements
     statement: "--self-test prints the tool names the configured server would expose and exits, to check a client registration without a client."
     anchors:
       - path: org_context/mcp_server.py
-        lines: [341, 359]
-        sha256: 0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e
+        lines: [364, 382]
+        sha256: 798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7
         snippet_sha256: 9a3fbcbd511c3abd9af6e259d0c90fd470a1ac4394752e15bf6e53756c690e00
 ---
 

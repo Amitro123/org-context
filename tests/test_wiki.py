@@ -12,6 +12,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from org_context import (
     cli,
@@ -1442,6 +1443,45 @@ class FixBase(unittest.TestCase):
 
 class FixTests(FixBase):
     """'wiki fix' does the bookkeeping; only judgment calls come back."""
+
+    def test_an_edit_made_while_fix_runs_is_not_overwritten(self):
+        edited = MINIMAL.replace("Record batching", "Record batching (author edit)")
+        real = wiki_fix._fix_anchor
+
+        def author_edits_meanwhile(*args, **kwargs):
+            self.page.write_bytes(edited.encode())
+            return real(*args, **kwargs)
+
+        with (
+            mock.patch.object(wiki_fix, "_fix_anchor", author_edits_meanwhile),
+            self.assertRaises(wiki_fs.WikiConflict) as caught,
+        ):
+            self.fix()
+        self.assertIn("record-batching.md changed", str(caught.exception))
+        self.assertEqual(self.page.read_text(encoding="utf-8"), edited)
+        # The next run picks the edit up.
+        self.assertTrue(self.fix()["ok"])
+        self.assertIn("(author edit)", self.page.read_text(encoding="utf-8"))
+
+    def test_a_log_appended_meanwhile_is_not_overwritten(self):
+        self.fix()
+        self.page.write_bytes(
+            self.page.read_bytes().replace(b"Record batching", b"Record batching v2")
+        )
+        log = self.pages / "log.md"
+        real = wiki_fix._render
+
+        def someone_logs_meanwhile(*args, **kwargs):
+            if b"manual" not in log.read_bytes():
+                log.write_bytes(log.read_bytes() + b"- manual line\n")
+            return real(*args, **kwargs)
+
+        with (
+            mock.patch.object(wiki_fix, "_render", someone_logs_meanwhile),
+            self.assertRaises(wiki_fs.WikiConflict),
+        ):
+            self.fix()
+        self.assertIn(b"- manual line", log.read_bytes())
 
     def test_minimal_page_is_completed_and_rerun_is_a_no_op(self):
         result = self.fix()

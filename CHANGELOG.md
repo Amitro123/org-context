@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- CI `package builds and installs` job: sdist and wheel built, each installed into a clean venv
+  and run (CLI, `mcp_server --self-test`) (code review #7)
 - `tests/test_docs_match_code.py`: every skill pattern, MCP tool and CI job is named in the docs,
   and every stated tool count is a real one (retro R1)
 - CLAUDE.md: "Measuring" (positive control before trusting a zero) and "Pull requests" (ask before
@@ -55,6 +57,11 @@ All notable changes to this project will be documented in this file.
   code is unchanged; renaming it would be breaking under docs/VERSIONING.md)
 
 ### Changed
+- CI supply chain (code review #1, #4, #8): actions pinned to commit SHAs; mermaid-cli installed
+  with `npm ci` from `.github/mermaid/package-lock.json` instead of `npx -y`; build backend pinned
+  to `setuptools==84.2.1` and included in the pip-audit job; Dependabot covers the npm lockfile
+- CONTRIBUTING lists the exact CI commands, including the coverage threshold and `wiki lint`
+  (code review #9)
 - Dev tools are pinned exactly (`mypy==2.4.1`, `coverage==7.18.0`, `pyyaml==6.0.3`, `ruff`);
   Dependabot bumps them (review F-9)
 - ruff enforces E402 (imports at the top); a mid-file import and a duplicated `capabilities` DDL were
@@ -72,6 +79,14 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- MCP batch responses stay within the 1,000,000-character cap at every size: each item reserves
+  room for its error envelope, so a near-full batch no longer overshoots (code review #5)
+- `wiki fix` no longer overwrites a page, `log.md` or a generated file an author changed while it
+  ran; it stops with "changed while 'wiki fix' was running" instead (code review #6)
+- `safe_io` write fallback (platforms without `dir_fd`, i.e. Windows): parents are re-checked by
+  identity after the temporary file is written and before the rename, so a parent swapped for a
+  symlink or another directory is refused rather than written through. The window narrows to the
+  rename itself; the docstring says it is not race-free (code review #3)
 - `search_wiki` indexed only the first 12 words of each field, so a word late in a long claim
   statement never matched; it now indexes whole fields, searches claim ids, and folds common
   word endings

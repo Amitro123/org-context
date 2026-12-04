@@ -242,7 +242,9 @@ def fix(root, *, head="unknown", confirm=(), now=None):
                 else:
                     meta[key] = value
         if json.dumps(meta, sort_keys=True) != original:
-            wiki_fs._write(root, f"{wf.WIKI_DIR}/{pid}.md", _render(meta, body))
+            wiki_fs._write_unchanged(
+                root, f"{wf.WIKI_DIR}/{pid}.md", _render(meta, body), raw
+            )
             written.append(f"{wf.WIKI_DIR}/{pid}.md")
         if changes:
             applied.append({"page": pid, "changes": changes})
@@ -285,7 +287,7 @@ def _append_log(root, raw, lines):
         current = "# Wiki log\n\n"
     elif not current.endswith("\n"):
         current += "\n"
-    wiki_fs._write(root, wf.LOG_FILE, current + "\n".join(lines) + "\n")
+    wiki_fs._write_unchanged(root, wf.LOG_FILE, current + "\n".join(lines) + "\n", raw)
 
 
 def _rebuild(root):
@@ -297,7 +299,7 @@ def _rebuild(root):
         (wf.GRAPH_FILE, wf.build_graph(pages), snapshot["graph"]),
     ):
         if wf._normalized(current) != text:
-            wiki_fs._write(root, relative, text)
+            wiki_fs._write_unchanged(root, relative, text, current)
             written.append(relative)
     return written
 

@@ -12,3 +12,4 @@ graph.json
 .env
 .env.*
 .coverage
+node_modules/

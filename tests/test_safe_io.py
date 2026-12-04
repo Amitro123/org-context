@@ -154,6 +154,50 @@ class FallbackTests(Base):
             )
             self.assertEqual((self.outside / "f.txt").read_bytes(), b"SECRET\n")
 
+    def test_parent_swapped_while_writing_is_refused(self):
+        if not self.symlinks:
+            self.skipTest("symlinks unavailable")
+        real = safe_io._parent_identities
+        calls = []
+
+        def swap_after_first_check(root, parts, relative):
+            calls.append(relative)
+            if (
+                len(calls) == 2
+            ):  # after the temporary file is written, before the rename
+                (self.root / "d").rename(self.root / "d-moved")
+                (self.root / "d").symlink_to(self.outside, target_is_directory=True)
+            return real(root, parts, relative)
+
+        with mock.patch.object(safe_io, "_parent_identities", swap_after_first_check):
+            reason = self.reason(safe_io.write_text_atomic, "d/f.txt", "x")
+        self.assertEqual(reason, "symlink")
+        self.assertEqual(sorted(os.listdir(self.outside)), ["f.txt"])
+        self.assertEqual((self.outside / "f.txt").read_bytes(), b"SECRET\n")
+        # The temporary file is not removed through the swapped path.
+        moved = self.root / "d-moved"
+        self.assertEqual(sorted(os.listdir(moved)), ["f.txt", "f.txt.tmp"])
+        self.assertEqual((moved / "f.txt").read_bytes(), b"inside\n")
+
+    def test_parent_replaced_by_another_directory_is_refused(self):
+        real = safe_io._parent_identities
+        calls = []
+
+        def replace_after_first_check(root, parts, relative):
+            calls.append(relative)
+            if len(calls) == 2:
+                (self.root / "d").rename(self.root / "d-moved")
+                (self.root / "d").mkdir()
+            return real(root, parts, relative)
+
+        with mock.patch.object(
+            safe_io, "_parent_identities", replace_after_first_check
+        ):
+            reason = self.reason(safe_io.write_text_atomic, "d/f.txt", "x")
+        self.assertEqual(reason, "changed")
+        self.assertEqual(os.listdir(self.root / "d"), [])
+        self.assertEqual((self.root / "d-moved/f.txt").read_bytes(), b"inside\n")
+
 
 class WriteTests(Base):
     def test_atomic_write_replaces_content(self):

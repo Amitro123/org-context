@@ -18,8 +18,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install '.[dev]'
@@ -38,33 +38,62 @@ jobs:
     name: mermaid diagrams render
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
+      # mermaid-cli and its whole dependency tree come from the lockfile, integrity-checked.
+      - run: npm ci --prefix .github/mermaid --no-audit --no-fund
       - run: python .github/scripts/extract_mermaid.py "$RUNNER_TEMP/mmd"
       - name: Render each diagram (fails on a syntax error)
         run: |
           echo '{"args": ["--no-sandbox"]}' > "$RUNNER_TEMP/puppeteer.json"
           for f in "$RUNNER_TEMP"/mmd/*.mmd; do
-            npx -y @mermaid-js/mermaid-cli@12.2.0 -p "$RUNNER_TEMP/puppeteer.json" -i "$f" -o "$f.svg"
+            .github/mermaid/node_modules/.bin/mmdc -p "$RUNNER_TEMP/puppeteer.json" -i "$f" -o "$f.svg"
           done
 
   audit:
     name: dependency audit (pip-audit)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      # The package has no runtime dependencies; this audits the pinned dev extra that CI installs,
-      # not the runner's own pip or setuptools.
+      # The package has no runtime dependencies; this audits the pinned dev extra and the pinned
+      # build backend that CI installs, not the runner's own pip.
       - run: python -m pip install pip-audit==2.10.1
       - run: >
           python -c "import tomllib; d = tomllib.load(open('pyproject.toml', 'rb'));
-          print('\n'.join(d['project']['optional-dependencies']['dev']))" > dev-requirements.txt
-      - run: python -m pip_audit -r dev-requirements.txt --progress-spinner off
+          print('\n'.join(d['project']['optional-dependencies']['dev']
+          + d['build-system']['requires']))" > audit-requirements.txt
+      - run: python -m pip_audit -r audit-requirements.txt --progress-spinner off
+
+  package:
+    name: package builds and installs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build==1.6.1
+      - run: python -m build --sdist --wheel --outdir dist .
+      # A clean venv outside the checkout, so nothing is imported from the source tree.
+      - name: Install the wheel and the sdist into clean venvs and run them
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          for artifact in "$GITHUB_WORKSPACE"/dist/*.whl "$GITHUB_WORKSPACE"/dist/*.tar.gz; do
+            rm -rf venv
+            python -m venv venv
+            venv/bin/python -m pip install "$artifact"
+            venv/bin/org-context --help > /dev/null
+            rm -f inventory.sqlite
+            venv/bin/org-context --db inventory.sqlite scan "$GITHUB_WORKSPACE" > /dev/null
+            venv/bin/python -m org_context.mcp_server --db inventory.sqlite --self-test \
+              | grep -q '"inventory_status"'
+          done
