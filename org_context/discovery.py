@@ -298,6 +298,50 @@ def workflow_action_matches(context, token):
     return found
 
 
+PROVIDED_SEMANTICS = (
+    "scanned projects whose root pyproject.toml or package.json declares this package name: the "
+    "likely source of the dependency, matched by name only (a public package of the same name is "
+    "not ruled out). Scans made before this field existed are not listed; rescan them"
+)
+MAX_PROVIDERS = 20
+
+
+def provider_projects(context, technology, eco=None):
+    """Projects in the inventory that publish the package `technology` names."""
+    if "scan_coverage" not in context.tables:
+        return []
+    wanted = {("python", normalize(technology)), ("npm", technology.lower())}
+    found = []
+    query = (
+        "SELECT p.id AS project_id, p.name AS project_name, p.root AS scan_root, c.payload "
+        "FROM scan_coverage c JOIN projects p ON p.id=c.project_id "
+        "WHERE c.payload LIKE '%\"declared_package_names\"%' ORDER BY p.id"
+    )
+    for row in context.db.execute(query):
+        try:
+            names = json.loads(row["payload"]).get("declared_package_names", [])
+        except (ValueError, AttributeError):
+            continue
+        for item in names:
+            if not isinstance(item, dict):
+                continue
+            key = (item.get("ecosystem"), item.get("name"))
+            if key in wanted and (eco is None or key[0] == eco):
+                found.append(
+                    {
+                        "project_id": row["project_id"],
+                        "project_name": row["project_name"],
+                        "scan_root": row["scan_root"],
+                        "ecosystem": key[0],
+                        "name": key[1],
+                        "path": item.get("path"),
+                    }
+                )
+                if len(found) >= MAX_PROVIDERS:
+                    return found
+    return found
+
+
 _snapshot_ids = itertools.count(1)
 _snapshot_lock = threading.Lock()
 
@@ -406,6 +450,17 @@ def call(context: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
                         "semantics": RELATED_SEMANTICS,
                         "names": related,
                     }
+                providers = provider_projects(context, technology, eco)
+                if providers:
+                    result["provided_by"] = {
+                        "semantics": PROVIDED_SEMANTICS,
+                        "projects": providers,
+                    }
+                    if not rows:
+                        result["unknowns"].append(
+                            "No scanned project declares this dependency, but a scanned project "
+                            "publishes a package of this name: see provided_by"
+                        )
                 actions = workflow_action_matches(context, technology)
                 if actions:
                     result["workflow_action_matches"] = {

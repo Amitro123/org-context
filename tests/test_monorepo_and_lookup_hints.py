@@ -170,5 +170,62 @@ class NestedRootTests(Monorepo):
         self.assertTrue(hint["truncated"])
 
 
+class ProvidedByTests(Monorepo):
+    """A dependency on an internal package points at the scanned project that publishes it."""
+
+    def setUp(self):
+        super().setUp()
+        self.write("lib/pyproject.toml", '[project]\nname = "Example_Util"\n')
+        self.write("ui/package.json", '{"name": "@Example/Widgets"}')
+        self.write("app/requirements.txt", "example-util==1.0\n")
+        self.write("app/package.json", '{"dependencies": {"@example/widgets": "^2"}}')
+        for part in ("lib", "ui", "app"):
+            self.scan(self.repo / part)
+
+    def test_both_ecosystems_name_their_provider(self):
+        for token, eco, provider in (
+            ("example.util", "python", "lib"),
+            ("@example/widgets", "npm", "ui"),
+        ):
+            found = self.find(token)
+            self.assertEqual([r["project_name"] for r in found["results"]], ["app"])
+            self.assertEqual(
+                [
+                    (p["project_name"], p["ecosystem"], p["path"])
+                    for p in found["provided_by"]["projects"]
+                ],
+                [
+                    (
+                        provider,
+                        eco,
+                        "pyproject.toml" if eco == "python" else "package.json",
+                    )
+                ],
+            )
+            self.assertIn("by name only", found["provided_by"]["semantics"])
+
+    def test_provider_without_consumers_and_ecosystem_filter(self):
+        self.write("app/requirements.txt", "")
+        self.write("app/package.json", "{}")
+        self.scan(self.repo / "app")
+        found = self.find("example-util")
+        self.assertEqual(found["results"], [])
+        self.assertEqual(found["provided_by"]["projects"][0]["project_name"], "lib")
+        self.assertTrue(any("provided_by" in u for u in found["unknowns"]))
+        context = Context(self.path)
+        self.addCleanup(context.close)
+        npm_only = context.call(
+            "find_projects_using", {"technology": "example-util", "ecosystem": "npm"}
+        )
+        self.assertNotIn("provided_by", npm_only)
+
+    def test_invalid_names_are_not_recorded(self):
+        self.write("bad/pyproject.toml", '[project]\nname = "-bad name-"\n')
+        self.write("bad2/package.json", '{"name": ["not", "a", "string"]}')
+        for part in ("bad", "bad2"):
+            coverage = self.scan(self.repo / part)["coverage"]
+            self.assertEqual(coverage["declared_package_names"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
