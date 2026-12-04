@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `tests/test_docs_match_code.py`: every skill pattern, MCP tool and CI job is named in the docs,
+  and every stated tool count is a real one (retro R1)
+- CLAUDE.md: "Measuring" (positive control before trusting a zero) and "Pull requests" (ask before
+  adding work to an open PR) (retro R2, R6)
 - MCP tool `inventory_status` (default set, additive): what the inventory holds, per-project scan
   time, `rescan_recommended` for scans that predate a feature, wiki claim freshness, `ready`
 - `search_wiki` `uncovered_tokens`: query tokens no page in scope matches

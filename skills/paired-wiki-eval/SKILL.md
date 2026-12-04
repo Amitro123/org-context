@@ -61,6 +61,9 @@ Resolve each value and write it down; nothing below is guessed.
 
 ## Rules
 
+- Before trusting a zero (no wrong behaviours, no MCP calls), check that the grader could have seen
+  one: the rubric lists the fail-open behaviours to look for, and `MCP calls` comes from NOTES.md
+  and the client's log, not from the arm's own summary.
 - `<SOURCE>` and `<ORG_CONTEXT>` are read-only; arms write only inside their own workspace.
 - No network, no installs, no git config changes, no push, in every session.
 - Never read secrets or the private corpora named in Before you start.

@@ -22,6 +22,22 @@ with `encoding="utf-8"` in tests.
 - Run `ruff format` before composing a string-anchored edit, then re-read the lines: the formatter
   rewraps calls and literals, and an edit that matches the pre-format text fails.
 - Prefer reading the exact lines and editing them over scripted find-and-replace on remembered text.
+- When a change adds a skill pattern, an MCP tool or a CI job, say so in the README in the same
+  PR; `tests/test_docs_match_code.py` fails until it does, and on any tool count that is not a real
+  one.
+
+## Measuring
+
+Before trusting a zero (no inconsistencies, no failures, no findings), show the check can fail: run
+it once on a case built to trigger it (a positive control), and make sure the starting state already
+satisfies what the check tests. Record the positive control next to the result in the PR
+description.
+
+## Pull requests
+
+When new work arrives while this session's only branch has an open PR, say so and ask: add it to
+that PR, or wait for the merge. Work done meanwhile is committed on a local branch and pushed only
+after the merge.
 
 ## Public repository
 
