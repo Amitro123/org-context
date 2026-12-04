@@ -9,7 +9,9 @@ component can be swapped for a symlink (TOCTOU). Here nothing is resolved by nam
   it inside the same directory descriptor.
 * Elsewhere (Windows has no dir_fd): components are checked with lstat, the file is opened, and
   its fstat identity (device, inode) must equal the lstat identity, so a swap between the check
-  and the open is detected instead of followed.
+  and the open is detected instead of followed. Writes re-check every parent's identity after
+  writing the temporary file and before the rename; that narrows the window to the rename
+  itself but, unlike the POSIX path, does not close it.
 
 The root itself must already be a resolved, non-symlink directory.
 """
@@ -164,25 +166,66 @@ def read_bounded(root, relative, max_bytes):
         os.close(fd)
 
 
+def _parent_identities(root, parts, relative):
+    """lstat identity of each parent directory; refuses symlinks and non-directories."""
+    current, identities = Path(root), []
+    for part in parts[:-1]:
+        current = current / part
+        try:
+            info, identity = _identity(current)
+        except FileNotFoundError:
+            raise UnsafePath("missing", relative) from None
+        if stat.S_ISLNK(info.st_mode):
+            raise UnsafePath("symlink", relative)
+        if not stat.S_ISDIR(info.st_mode):
+            raise UnsafePath("missing", relative)
+        identities.append(identity)
+    return current, identities
+
+
+def _write_fallback(root, parts, relative, temporary, data):
+    """Write without dir_fd: narrows the window, but is not race-free like the POSIX path.
+
+    The parents are checked by name before the temporary file is created and again just before
+    the rename; a parent swapped for a symlink or another directory in between is refused, and
+    the temporary file is left in the directory it was written to. A swap in the instant between
+    that re-check and os.replace is not detected: without directory descriptors it cannot be.
+    """
+    directory, before = _parent_identities(root, parts, relative)
+    target, scratch = directory / parts[-1], directory / temporary
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(scratch)
+    fd = os.open(
+        str(scratch), os.O_WRONLY | os.O_CREAT | os.O_EXCL | _BINARY | _NOFOLLOW, 0o644
+    )
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
+    try:
+        after = _parent_identities(root, parts, relative)[1]
+    except UnsafePath as exc:
+        reason = "changed" if exc.reason == "missing" else exc.reason
+        raise UnsafePath(reason, relative) from None
+    if after != before:
+        # The temporary file stays where it was written: removing it by name now would
+        # follow the swapped path.
+        raise UnsafePath("changed", relative)
+    try:
+        if target.is_symlink():
+            raise UnsafePath("symlink", relative)
+        os.replace(scratch, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(scratch)
+        raise
+
+
 def write_text_atomic(root, relative, text):
     """Replace root/relative with text (UTF-8, LF) without following links on the way."""
     parts = _parts(relative)
     data = text.encode("utf-8")
     temporary = parts[-1] + ".tmp"
     if not _DIR_FD:
-        current = Path(root)
-        for part in parts[:-1]:
-            current = current / part
-            if current.is_symlink() or not current.is_dir():
-                raise UnsafePath(
-                    "symlink" if current.is_symlink() else "missing", relative
-                )
-        target = current / parts[-1]
-        if target.is_symlink():
-            raise UnsafePath("symlink", relative)
-        with open(current / temporary, "wb") as handle:
-            handle.write(data)
-        os.replace(current / temporary, target)
+        _write_fallback(root, parts, relative, temporary, data)
         return
     parent = _open_parent(root, parts, relative)
     try:

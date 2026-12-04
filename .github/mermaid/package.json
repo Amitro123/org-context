@@ -1,0 +1,8 @@
+{
+  "name": "org-context-diagram-check",
+  "private": true,
+  "description": "CI only: the pinned mermaid-cli that renders the README and docs diagrams.",
+  "dependencies": {
+    "@mermaid-js/mermaid-cli": "12.2.0"
+  }
+}

@@ -5,8 +5,8 @@ page_type: blueprint
 summary: Recipe for exposing a local, pre-built index to coding agents as a dependency-free Python MCP server on stdio, with bounded frames, read-only storage and fenced text.
 tags: [mcp, blueprint, stdio, python, read-only]
 related_pages: [components/mcp-server, capabilities/untrusted-text-fencing]
-source_commit: e91310e73a6e1df078af70b54d504cf31c02ac0d
-generated_at: 2026-12-03T23:41:07Z
+source_commit: 7f5b2404b24b512173dc30cbd7fee92afcfeb268
+generated_at: 2026-12-04T08:06:28Z
 generator: org-context-wiki@1
 reuse_steps:
   - action: reuse
@@ -35,32 +35,32 @@ claims:
     statement: serve() reads size-capped newline-delimited frames from stdin and writes one JSON response line per request to stdout.
     anchors:
       - path: org_context/mcp_server.py
-        lines: [266, 296]
-        sha256: 0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e
+        lines: [289, 319]
+        sha256: 798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7
         snippet_sha256: b2723bb919b8b9dcc255c3722a12967a3ff40b390ae6367a0615a882aea778d2
   - id: parse-errors
     kind: implements
     statement: A frame that is not strict UTF-8 JSON gets a -32700 error and the loop continues.
     anchors:
       - path: org_context/mcp_server.py
-        lines: [297, 303]
-        sha256: 0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e
+        lines: [320, 326]
+        sha256: 798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7
         snippet_sha256: ea8b722b9d8689adb17b74d26d76ef5bacbf4f35ecee405ab853d849e6d5b1b0
   - id: lifecycle
     kind: implements
     statement: Session.handle answers initialize once, rejects other methods with -32002 until then, and serves tools/list and tools/call.
     anchors:
       - path: org_context/mcp_server.py
-        lines: [147, 199]
-        sha256: 0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e
+        lines: [170, 222]
+        sha256: 798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7
         snippet_sha256: 98119e0f4070ac3ae27cf5b9d7999b1e377dc97f3f222d634be458a4c69d7b5c
   - id: dispatch-errors
     kind: implements
     statement: Tool errors become isError results; unexpected exceptions are logged and return only the exception class name, never the message.
     anchors:
       - path: org_context/mcp_server.py
-        lines: [244, 261]
-        sha256: 0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e
+        lines: [267, 284]
+        sha256: 798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7
         snippet_sha256: ab46372c08741c0844797a683034e750a3a0ef815217f871e9856939538c0a29
   - id: read-only
     kind: implements
@@ -75,8 +75,8 @@ claims:
     statement: Serialized tool results longer than MAX_RESPONSE_CHARS are refused with an error asking the caller to narrow the request.
     anchors:
       - path: org_context/mcp_server.py
-        lines: [241, 243]
-        sha256: 0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e
+        lines: [264, 266]
+        sha256: 798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7
         snippet_sha256: 493b8a9c685767e366802b4e8eaa1e34c4678343a3b13eefc42327a63b20db60
   - id: fencing
     kind: invokes
@@ -91,8 +91,8 @@ claims:
     statement: "--self-test prints the exposed tool names and exits without starting the protocol loop."
     anchors:
       - path: org_context/mcp_server.py
-        lines: [341, 359]
-        sha256: 0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e
+        lines: [364, 382]
+        sha256: 798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7
         snippet_sha256: 9a3fbcbd511c3abd9af6e259d0c90fd470a1ac4394752e15bf6e53756c690e00
 ---
 

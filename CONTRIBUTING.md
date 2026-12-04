@@ -9,8 +9,15 @@ pip install -e '.[dev]'
 python -m ruff format --check org_context tests
 python -m ruff check org_context tests
 python -m mypy org_context --ignore-missing-imports
-ORG_CONTEXT_REQUIRE_ORACLE=1 python -m unittest discover -s tests -v
+ORG_CONTEXT_REQUIRE_ORACLE=1 python -m coverage run -m unittest discover -s tests -v
+python -m coverage report --fail-under=95
+python -m org_context.cli wiki lint .
 ```
+
+These are the `unittest` CI job's commands. CI also renders the mermaid diagrams, audits the
+pinned dev tools and build backend, and builds and installs the package (see the README,
+"Continuous integration"). GitHub Actions are pinned to commit SHAs with the version in a comment;
+Dependabot proposes the updates.
 
 ## Style
 

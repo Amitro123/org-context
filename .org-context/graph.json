@@ -2,10 +2,10 @@
   "edges": [
     {
       "lines": [
-        244,
-        261
+        267,
+        284
       ],
-      "sha256": "0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e",
+      "sha256": "798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7",
       "source": "claim:blueprints/read-only-stdio-mcp-server#dispatch-errors",
       "target": "file:org_context/mcp_server.py",
       "type": "ANCHORED_IN"
@@ -22,30 +22,30 @@
     },
     {
       "lines": [
-        266,
-        296
+        289,
+        319
       ],
-      "sha256": "0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e",
+      "sha256": "798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7",
       "source": "claim:blueprints/read-only-stdio-mcp-server#framing",
       "target": "file:org_context/mcp_server.py",
       "type": "ANCHORED_IN"
     },
     {
       "lines": [
-        147,
-        199
+        170,
+        222
       ],
-      "sha256": "0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e",
+      "sha256": "798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7",
       "source": "claim:blueprints/read-only-stdio-mcp-server#lifecycle",
       "target": "file:org_context/mcp_server.py",
       "type": "ANCHORED_IN"
     },
     {
       "lines": [
-        297,
-        303
+        320,
+        326
       ],
-      "sha256": "0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e",
+      "sha256": "798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7",
       "source": "claim:blueprints/read-only-stdio-mcp-server#parse-errors",
       "target": "file:org_context/mcp_server.py",
       "type": "ANCHORED_IN"
@@ -62,20 +62,20 @@
     },
     {
       "lines": [
-        241,
-        243
+        264,
+        266
       ],
-      "sha256": "0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e",
+      "sha256": "798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7",
       "source": "claim:blueprints/read-only-stdio-mcp-server#response-cap",
       "target": "file:org_context/mcp_server.py",
       "type": "ANCHORED_IN"
     },
     {
       "lines": [
-        341,
-        359
+        364,
+        382
       ],
-      "sha256": "0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e",
+      "sha256": "798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7",
       "source": "claim:blueprints/read-only-stdio-mcp-server#self-test",
       "target": "file:org_context/mcp_server.py",
       "type": "ANCHORED_IN"
@@ -135,17 +135,17 @@
         104,
         115
       ],
-      "sha256": "0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e",
+      "sha256": "798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7",
       "source": "claim:components/mcp-server#opt-in-tools",
       "target": "file:org_context/mcp_server.py",
       "type": "ANCHORED_IN"
     },
     {
       "lines": [
-        297,
-        303
+        320,
+        326
       ],
-      "sha256": "0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e",
+      "sha256": "798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7",
       "source": "claim:components/mcp-server#parse-errors",
       "target": "file:org_context/mcp_server.py",
       "type": "ANCHORED_IN"
@@ -162,10 +162,10 @@
     },
     {
       "lines": [
-        341,
-        359
+        364,
+        382
       ],
-      "sha256": "0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e",
+      "sha256": "798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7",
       "source": "claim:components/mcp-server#self-test",
       "target": "file:org_context/mcp_server.py",
       "type": "ANCHORED_IN"
@@ -175,17 +175,17 @@
         34,
         36
       ],
-      "sha256": "0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e",
+      "sha256": "798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7",
       "source": "claim:components/mcp-server#stderr-logging",
       "target": "file:org_context/mcp_server.py",
       "type": "ANCHORED_IN"
     },
     {
       "lines": [
-        266,
-        296
+        289,
+        319
       ],
-      "sha256": "0be46ec5461ae7413676826b9a5428005732f9e22b7d9da8ae5d9113cf49354e",
+      "sha256": "798dd662a8ea46fa24f77c2496e9f719ec958332da28df12e495350c7fe341c7",
       "source": "claim:components/mcp-server#stdio-framing",
       "target": "file:org_context/mcp_server.py",
       "type": "ANCHORED_IN"

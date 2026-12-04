@@ -122,25 +122,48 @@ class Session:
         requests after it are not executed: each gets its own error with its id, so the client
         keeps the answers that fit and knows exactly which requests to resend.
         """
-        responses = []
+
+        def envelope(rid):
+            return error(rid, -32000, BATCH_LIMIT_MESSAGE)
+
+        def size_of(response):
+            return len(json.dumps(response, ensure_ascii=True)) + 1  # + separator
+
+        def limit_error(item):
+            # A notification (no id) never gets a reply, not even an error.
+            if isinstance(item, dict) and "id" not in item:
+                return None
+            return envelope(item.get("id") if isinstance(item, dict) else None)
+
+        # Every item may still need its limit error, so their space is reserved up front: the
+        # total stays within the cap whichever item the cap is reached at.
+        # An item without an id may still be answered (an invalid request gets an error with
+        # id null), so every item reserves at least that.
+        reserved = [size_of(limit_error(i) or envelope(None)) for i in items]
+        pending = sum(reserved)
+        responses: list[dict[str, Any]] = []
         total = 2  # the enclosing brackets
+        if total + pending > MAX_BATCH_RESPONSE_CHARS:
+            # Even the errors alone would not fit: one bounded error for the whole batch.
+            return [envelope(None)]
         full = False
-        for item in items:
+        for item, reserve in zip(items, reserved, strict=True):
+            pending -= reserve
             if full:
-                # A notification (no id) never gets a reply, not even an error.
-                if not (isinstance(item, dict) and "id" not in item):
-                    rid = item.get("id") if isinstance(item, dict) else None
-                    responses.append(error(rid, -32000, BATCH_LIMIT_MESSAGE))
+                response = limit_error(item)
+                if response is not None:
+                    responses.append(response)
+                    total += reserve
                 continue
             response = self.handle(item)
             if response is None:
                 continue
-            size = len(json.dumps(response, ensure_ascii=True)) + 1
-            if total + size > MAX_BATCH_RESPONSE_CHARS:
+            size = size_of(response)
+            if total + size + pending > MAX_BATCH_RESPONSE_CHARS:
                 full = True
-                response = error(response.get("id"), -32000, BATCH_LIMIT_MESSAGE)
-            else:
-                total += size
+                response = envelope(response.get("id"))
+                size = size_of(response)
+            total += size
             responses.append(response)
         return responses or None
 
