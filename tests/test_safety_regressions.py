@@ -311,7 +311,7 @@ class ContentGateTests(SafetyCase):
         tools = s.handle({"jsonrpc": "2.0", "id": 7, "method": "tools/list"})["result"][
             "tools"
         ]
-        self.assertEqual(len(tools), 6)
+        self.assertEqual(len(tools), 7)
         eid = card["evidence"][0]["id"]
         self.assertEqual(
             s.handle(request("read_evidence", {"project_id": pid, "evidence_id": eid}))[
@@ -326,7 +326,7 @@ class ContentGateTests(SafetyCase):
         before = self.path.read_bytes()
         s, card = self.card(c, pid, True)
         self.assertIn(MARKER, json.dumps(card))
-        self.assertEqual(len(s.tools), 7)
+        self.assertEqual(len(s.tools), 8)
         eid = next(e["id"] for e in card["evidence"] if e["path"] == "README.md")
         response = s.handle(
             request("read_evidence", {"project_id": pid, "evidence_id": eid})

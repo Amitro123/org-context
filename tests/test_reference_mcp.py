@@ -140,6 +140,7 @@ class ContextTests(unittest.TestCase):
                 "list_projects",
                 "shared_dependencies",
                 "find_capabilities",
+                "inventory_status",
             },
         )
 

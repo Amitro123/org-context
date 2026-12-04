@@ -1041,6 +1041,63 @@ class ScanAndMcpTests(WikiRepo):
         self.assertEqual(hits("slicing chunk")[page_id], "2/2")
         self.assertEqual(hits("quarantined")[page_id], "1/1")
 
+    def test_search_wiki_names_the_part_of_the_question_it_cannot_cover(self):
+        self.scan()
+        session = self.session(wiki=True)
+        found = self.call(session, "search_wiki", {"query": "batch upload kafka retry"})
+        self.assertEqual(found["uncovered_tokens"], ["kafka", "retry"])
+        self.assertIn("read the code", found["uncovered_semantics"])
+        self.assertTrue(found["results"])
+        self.assertNotIn(
+            "uncovered_tokens",
+            self.call(session, "search_wiki", {"query": "batch upload"}),
+        )
+        none = self.call(session, "search_wiki", {"query": "kafka"})
+        self.assertEqual(none["uncovered_tokens"], ["kafka"])
+        self.assertEqual(none["empty_result"]["kind"], "no_match_in_scope")
+
+    def test_answer_sizes_stay_within_budget(self):
+        """Lean answers: a search result does not grow with its page, and a page answer's fixed
+        text stays bounded. Budgets sit about 25% above today's sizes; raise one on purpose."""
+        claims = "".join(
+            f"""  - id: fact-{i}
+    kind: implements
+    statement: batch() fact number {i} about splitting records into chunks of fifty.
+    anchors:
+      - path: src/batch.py
+        sha256: {sha(SOURCE)}
+        lines: [1, 2]
+"""
+            for i in range(40)
+        )
+        body = "\n## Facts\n\n" + "".join(
+            f"- Fact {i} [claim:fact-{i}].\n" for i in range(40)
+        )
+        self.set_page(page(claims=claims, body=body))
+        self.build()
+        pid = self.scan()["project_id"]
+        session = self.session(wiki=True)
+        found = self.call(session, "search_wiki", {"query": "batch upload"})
+        for result in found["results"]:
+            self.assertLess(len(json.dumps(result)), 1000, result["page_id"])
+        self.assertLess(len(json.dumps(found)), 2800)
+        blueprint = self.call(
+            session,
+            "get_wiki_page",
+            {"project_id": pid, "page_id": "blueprints/batched-upload"},
+        )
+        self.assertLess(len(json.dumps(blueprint)), 4500)
+        variable = (
+            "claims",
+            "read_next",
+            "reuse_steps",
+            "related_pages",
+            "log",
+            "body",
+        )
+        fixed = {k: v for k, v in blueprint.items() if k not in variable}
+        self.assertLess(len(json.dumps(fixed)), 2400)
+
     def test_search_wiki_for_a_consumer(self):
         pid = self.scan()["project_id"]
         session = self.session(wiki=True)

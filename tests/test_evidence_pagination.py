@@ -65,11 +65,11 @@ class EvidencePaginationTests(TestCase):
 
     def test_mcp_evidence_pagination_and_filtering_beyond_card_limit(self):
         session = _init_session(self.ctx)
-        # Verify tool schema exposes evidence paging/filter controls while keeping 5 default tools.
+        # Verify tool schema exposes evidence paging/filter controls among the 7 default tools.
         tools = session.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})[
             "result"
         ]["tools"]
-        self.assertEqual(len(tools), 6)
+        self.assertEqual(len(tools), 7)
         card_tool = next(t for t in tools if t["name"] == "project_card")
         for prop in (
             "evidence_offset",

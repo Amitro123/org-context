@@ -12,9 +12,9 @@ python -m org_context.mcp_server --db inventory.sqlite --evidence-pages
 python -m org_context.mcp_server --db inventory.sqlite --wiki
 ```
 
-Five tools are available by default: list_projects, project_card,
-find_projects_using, shared_dependencies and get_reference_blueprint.
---evidence-pages adds read_evidence as a sixth tool, and --wiki adds search_wiki and
+Seven tools are available by default: inventory_status, list_projects, project_card,
+find_projects_using, shared_dependencies, find_capabilities and get_reference_blueprint.
+--evidence-pages adds read_evidence as an eighth tool, and --wiki adds search_wiki and
 get_wiki_page. Restart clients after updating.
 See [evidence paging](EVIDENCE_PAGES.md). Default scanned project cards return
 metadata only, not excerpts. Existing complete inventory DBs need no migration

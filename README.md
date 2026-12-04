@@ -28,13 +28,14 @@ flowchart LR
     end
     B1 & B2 & B3 & B4 & B5 --> C[("Local SQLite snapshot<br/>(projects, evidence, dependencies,<br/>capabilities, scan_coverage, wiki_*)")]
     C --> D["Read-only stdio MCP server<br/>(org_context.mcp_server)"]
-    subgraph MCP["6 default metadata-only tools (+ opt-in read_evidence)"]
+    subgraph MCP["7 default metadata-only tools (+ opt-in read_evidence)"]
+        D --> T0["inventory_status<br/>(call first: ready, rescan_recommended)"]
         D --> T1["list_projects / project_card<br/>(single-snapshot, paged evidence)"]
         D --> T2["find_projects_using / shared_dependencies"]
         D --> T3["find_capabilities / get_reference_blueprint"]
         D -.->|"--wiki"| T4["search_wiki / get_wiki_page<br/>(trust, read_next, reuse_steps)"]
     end
-    T1 & T2 & T3 & T4 --> E["Coding agent<br/>(Cursor / Claude / IDE)<br/>+ discovery & wiki skills"]
+    T0 & T1 & T2 & T3 & T4 --> E["Coding agent<br/>(Cursor / Claude / IDE)<br/>+ discovery & wiki skills"]
     E -.->|"writes pages after mapping;<br/>wiki fix (hooks) keeps them current"| W[".org-context/wiki<br/>in each project"]
     W -.-> A
 ```
@@ -111,6 +112,10 @@ read snapshot; evidence metadata is deterministically ordered by `path, id`
 `evidence_kind`, and `evidence_path` (`evidence_has_more` / `evidence_next_offset`,
 with `snapshot.scanned_at` / `commit` available to detect rescans between pages).
 The server also exposes
+`inventory_status(offset?, limit?)`, which an agent should call first: what the inventory
+holds, when each project was scanned, `rescan_recommended` for scans that predate a feature
+(with the feature each missing field affects), and each wiki's claim freshness; `ready` is
+false when nothing is scanned. Then
 `find_projects_using(technology, ecosystem?, offset?, limit?)`,
 `find_capabilities(query, role?, project_id?, offset?, limit?)` (backed by
 optional root `org-context.manifest.json` files, Claude Code skill and agent
@@ -137,7 +142,9 @@ changed. `wiki lint` runs in CI and fails only on authoring errors. Scanning ing
 valid pages and marks each claim `current`, `stale`, `missing` or `unchecked` against the
 working tree. With `--wiki`, the MCP server adds `search_wiki` and `get_wiki_page`, so an
 agent in another project can find a blueprint, see what to read, what to reuse and what is
-unknown, and check how far to trust it. In the authoring project itself, a Claude Code
+unknown, and check how far to trust it. `search_wiki` also returns `uncovered_tokens`: the
+words of the question that no page covers, so the agent knows which part to look for in the
+code. In the authoring project itself, a Claude Code
 `PostToolUse` hook (`org-context wiki hook`) names the claims anchored in each file the agent
 reads, with no MCP call needed. See [project wiki layer](docs/WIKI_LAYER.md) and the
 `org-context-wiki` skill. This repository's own wiki is in

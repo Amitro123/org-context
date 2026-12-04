@@ -188,6 +188,25 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "limit": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "inventory_status"
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
           "evidence_id": {
             "pattern": "^[0-9a-f]{64}$",
             "type": "string"
