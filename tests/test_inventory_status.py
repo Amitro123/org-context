@@ -115,11 +115,13 @@ class StatusTests(unittest.TestCase):
                 "declared_package_names",
                 "library_skill_files",
                 "browser_extensions",
+                "readme_path_references",
             ],
         )
-        self.assertIn("provided_by", reasons[-3]["affects"])
-        self.assertIn("load paths", reasons[-2]["affects"])
-        self.assertIn("browser extensions", reasons[-1]["affects"])
+        self.assertIn("provided_by", reasons[-4]["affects"])
+        self.assertIn("load paths", reasons[-3]["affects"])
+        self.assertIn("browser extensions", reasons[-2]["affects"])
+        self.assertIn("missing files", reasons[-1]["affects"])
         self.assertIn("Rescan api", out["next_step"])
 
     def test_legacy_database_without_coverage_or_wiki(self):

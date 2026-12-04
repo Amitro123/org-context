@@ -199,3 +199,17 @@ responsibility; `paths_and_symbols_only` when no token is; `mixed` otherwise. Wh
 capabilities match is unchanged (tokens are substrings of declared text, paths and
 symbols); the report only shows why, so a path-only hit is not read as a statement
 about what the capability does.
+
+### Near misses
+
+Every token must still match. When the full matches fit on one page (the first page, no
+`has_more`), the answer adds:
+
+- `partial_matches`: up to five capabilities whose declared text (id, component, role, summary,
+  responsibility; never paths alone) has some of the tokens, each with `matched_tokens` and
+  `missing_tokens`. They are ranked by tokens matched, then tokens in the id. `matched_by_initials`
+  marks missing tokens the declaration has as initials (`pull request` against a declared `PR`) or
+  spelled out (`pr` against `pull request`); they count for the rank, not as a match.
+  `partial_semantics` says they are not matches.
+- `uncovered_tokens`: query tokens no capability in scope contains anywhere, with
+  `uncovered_semantics`.

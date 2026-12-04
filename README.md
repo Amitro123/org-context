@@ -92,7 +92,11 @@ command with `--self-test`: it prints the tool names and exits 0
 Each `find_capabilities` result says where the query matched (`matched_fields`,
 `matched_by_token`, and a `match_basis` of `declared_text`, `mixed` or
 `paths_and_symbols_only`), so a hit that exists only because a path contains the
-word can be told from one whose description says so. Declaring capabilities with a
+word can be told from one whose description says so. Every query token must match; when the
+full matches fit on one page, `partial_matches` lists up to five capabilities whose declared text
+has some of the tokens (labelled as not matches, with `missing_tokens`), ranked by tokens matched,
+counting `matched_by_initials` (a declared "PR" for "pull request", or the reverse), and
+`uncovered_tokens` names query words no capability in scope contains. Declaring capabilities with a
 manifest does not index the files it names: the card keeps
 `coverage.not_indexed_path_patterns_suggested` whenever workflow evidence exists
 (with `capability_declarations_indexed` and a note when declarations exist).
@@ -237,6 +241,13 @@ flowchart LR
   Scripts are not read. Other `manifest.json` files (web app manifests) are counted, not
   indexed; unusable ones are skipped in `coverage.browser_extensions`, never failing the scan.
   Rescan to gain them (`inventory_status` names `browser_extensions`).
+- README path references: relative Markdown links and images in the root README, and interpreter
+  commands in its code (`python x.py`, `node x.mjs`, `bash x.sh`, after any `cd` in the same
+  block), are checked for existence under the scan root. `coverage.readme_path_references` lists
+  the missing ones (at most 20 of 64 checked), so a README that points at a deleted entry point
+  shows in `project_card`. Lexical only; no referenced file is opened, and symlinks and paths
+  outside the root are not checked. Rescan to gain it (`inventory_status` names
+  `readme_path_references`).
 - Conventional root `azure-pipelines.yml` / `.yaml` and `azure-pipelines-*`
   YAML files: bounded lexical `template:` and simple `resources.repositories`
   declarations only. No Azure/DevOps connection, template expansion, or run lookup.

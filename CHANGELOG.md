@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `find_capabilities` `partial_matches` and `uncovered_tokens` (additive): when the full matches
+  fit on one page, up to five capabilities matching some query tokens in declared text, ranked by
+  tokens matched, with initials counted (`matched_by_initials`: `PR` for `pull request`, and the
+  reverse). Found in a pilot where `review pull request` missed a skill described as reviewing a
+  `PR`
+- Scan coverage `readme_path_references` (additive): relative links and interpreter commands in
+  the root README that point at files missing under the scan root, shown in `project_card`;
+  `inventory_status` recommends a rescan for older scans. Found in a pilot where a README's
+  documented entry point (`python audit.py`) and its LICENSE link had no file
 - `org_context/capability_sources.py`: one table of `find_capabilities` sources (evidence kind,
   `declaration_source`, semantics, coverage key, rescan feature). `find_capabilities` and the
   `evidence_kind` enum read it; `tests/test_capability_sources.py` checks the scan, docs and
