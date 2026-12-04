@@ -57,6 +57,9 @@ All notable changes to this project will be documented in this file.
   code is unchanged; renaming it would be breaking under docs/VERSIONING.md)
 
 ### Changed
+- docs/WIKI_LAYER.md, "Trust boundary": the SessionStart hook runs the checkout's code (`wiki fix`,
+  and `pip install -e` in cloud sessions); kept for this repository, not for unread forks (code
+  review #1)
 - SessionStart hook sets `core.hooksPath` only in cloud sessions (`CLAUDE_CODE_REMOTE=true`); on a
   local machine it prints `git config core.hooksPath .githooks` and changes no git config (code
   review #2)

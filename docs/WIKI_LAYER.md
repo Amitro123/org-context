@@ -156,6 +156,16 @@ Nobody has to remember `wiki fix`:
   - In cloud sessions only, sets `git config core.hooksPath .githooks` once, unless the
     repository already has a hooks path or a `.git/hooks/pre-commit`. On a local machine it
     changes no git config: it prints the command instead, and you decide.
+
+  **Trust boundary.** The hook runs code from the checkout: `wiki fix` imports the
+  `org_context` package in the working tree, and in cloud sessions `pip install -e` runs the
+  build backend. The PostToolUse `wiki hook` below does the same on every `Read`. Opening a checkout in Claude Code therefore runs that checkout's code at
+  session start, with your credentials and network access. That is intended in a
+  checkout of this repository you trust, and is kept so a local session starts with the
+  review items. It is not safe for a fork or a copy you have not read: Claude Code asks before
+  trusting a folder's hooks, so decline there, or read `.claude/settings.json`,
+  `.claude/hooks/` and `org_context/` first. The automatic `core.hooksPath` is limited to
+  cloud sessions for the same reason (code review #1, #2).
 - **git pre-commit** (`.githooks/pre-commit`) runs `wiki fix . --stage --format text`. The
   bookkeeping for a change (moved lines, log, index, graph) lands in the same commit, and
   that includes `commit -a` and `commit <paths>`, because staging uses the commit's own
