@@ -106,3 +106,59 @@ class GitRootPrefixWhitespaceTests(TestCase):
                 fake = subprocess.CompletedProcess(["git"], 0, stdout=stdout, stderr="")
                 with patch("org_context.cli.subprocess.run", return_value=fake):
                     self.assertEqual(cli.git_root_info(Path(".")), expected)
+
+
+class NestedProjectNameTests(TestCase):
+    """A nested scan root is named <repository>/<prefix>, not only by its folder."""
+
+    def test_names(self):
+        root = Path("/fixture/mono/services/api")
+        cases = [
+            (
+                {"git_root_relation": "repository_root", "git_relative_prefix": ""},
+                "api",
+            ),
+            (
+                {
+                    "git_root_relation": "subdirectory",
+                    "git_relative_prefix": "services/api",
+                },
+                "mono/services/api",
+            ),
+            ({"git_root_relation": "subdirectory", "git_relative_prefix": None}, "api"),
+            (
+                {
+                    "git_root_relation": "not_git_or_unknown",
+                    "git_relative_prefix": None,
+                },
+                "api",
+            ),
+            # A prefix deeper than the path itself cannot be trusted: keep the folder name.
+            (
+                {
+                    "git_root_relation": "subdirectory",
+                    "git_relative_prefix": "a/b/c/d/e/f",
+                },
+                "api",
+            ),
+        ]
+        for info, expected in cases:
+            self.assertEqual(cli.project_name(root, info), expected, info)
+
+    def test_a_scanned_subdirectory_is_listed_with_its_repository(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "mono"
+            sub = repo / "tools"
+            sub.mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            (sub / "requirements.txt").write_text("requests==2.0\n", encoding="utf-8")
+            db = cli.connect(Path(tmp) / "inv.sqlite")
+            try:
+                res = cli.scan(db, sub)
+                self.assertEqual(res["name"], "mono/tools")
+                self.assertEqual(
+                    db.execute("SELECT name FROM projects").fetchone()[0], "mono/tools"
+                )
+                self.assertEqual(cli.scan(db, repo)["name"], "mono")
+            finally:
+                db.close()

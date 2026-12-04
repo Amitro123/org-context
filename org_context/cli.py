@@ -246,6 +246,21 @@ def git_root_info(root):
         return {"git_root_relation": "not_git_or_unknown", "git_relative_prefix": None}
 
 
+def project_name(root, git_info):
+    """The scan root's name; for a subdirectory of a git repository, `<repository>/<prefix>`.
+
+    A nested root named only by its folder ("scripts", "api") is ambiguous across an
+    organization; the repository folder name in front of the prefix says where it lives.
+    """
+    prefix = git_info.get("git_relative_prefix")
+    if git_info.get("git_root_relation") != "subdirectory" or not prefix:
+        return root.name
+    depth = len(prefix.split("/"))
+    if depth >= len(root.parts):
+        return root.name
+    return f"{root.parents[depth - 1].name}/{prefix}"
+
+
 def spec_item(raw, scope, notes):
     if not isinstance(raw, str):
         raise SourceFormatError("dependency entry is not text")
@@ -772,9 +787,11 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
                 }
             )
     deps = list(dict.fromkeys(deps))
+    git_info = git_root_info(root)
+    name = project_name(root, git_info)
     coverage = {
         "dependency_schema_version": DEPENDENCY_SCHEMA_VERSION,
-        **git_root_info(root),
+        **git_info,
         "checked": checked,
         "skipped": skipped,
         "absent_candidates": missing,
@@ -813,7 +830,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             "INSERT INTO projects VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,commit_sha=excluded.commit_sha,scanned_at=excluded.scanned_at",
             (
                 pid,
-                root.name,
+                name,
                 str(root),
                 commit(root),
                 datetime.now(UTC).isoformat(),
@@ -829,7 +846,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         )
     return {
         "project_id": pid,
-        "name": root.name,
+        "name": name,
         "evidence_count": len(records),
         "dependency_count": len(deps),
         "declaration_count": declaration_count,
