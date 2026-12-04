@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `org_context/capability_sources.py`: one table of `find_capabilities` sources (evidence kind,
+  `declaration_source`, semantics, coverage key, rescan feature). `find_capabilities` and the
+  `evidence_kind` enum read it; `tests/test_capability_sources.py` checks the scan, docs and
+  `inventory_status` against it. Found a gap on its first run: the README did not name the
+  `capability_manifest` declaration source (retro: adding a source meant editing eight places)
+- `tests/test_fuzz_entry_points.py`: seeded fuzz of every parser's public entry point (skill
+  frontmatter, extension manifests, wiki YAML, requirements, pyproject, package.json, GitHub and
+  Azure workflows, capability manifests), with text and structural JSON mutations; each parser
+  may raise only its documented error, and accepted output is bounded and free of control and
+  bidi characters. `ORG_CONTEXT_FUZZ_ITERATIONS` runs deeper (retro: parser edge cases were found
+  one per review round)
+- CLAUDE.md: new sources go in the table, parsers get fuzz seeds, and pins are checked against
+  the CI matrix (retro)
 - Browser extensions: a `manifest.json` with `manifest_version` 2 or 3 (scan root to three
   directories deep; hidden and dependency directories skipped) becomes a capability with role
   `browser-extension`, `declaration_source: declared_extension_manifest`, the slugged `name` as

@@ -6,7 +6,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from . import DEPENDENCY_SCHEMA_VERSION, coverage_hints
+from . import DEPENDENCY_SCHEMA_VERSION, capability_sources, coverage_hints
 from .discovery import SNAPSHOT_LIMITS, snapshot
 from .discovery import call as discovery_call
 from .limits import MAX_OFFSET
@@ -17,9 +17,7 @@ EVIDENCE_KINDS = (
     "workflow",
     "plugin_manifest",
     "unverified_document",
-    "capability_manifest",
-    "skill_frontmatter",
-    "extension_manifest",
+    *(k for k in capability_sources.EVIDENCE_KINDS if k != "plugin_manifest"),
 )
 # project_card/get_reference_blueprint accept scanned (64-hex) and synthetic reference ids.
 CARD_PROJECT_ID_PATTERN = r"[A-Za-z0-9_-]{1,128}"

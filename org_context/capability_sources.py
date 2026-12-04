@@ -1,0 +1,60 @@
+"""Every source find_capabilities indexes, in one table.
+
+A new source is one row here: the evidence kind its scan writes, the declaration_source a result
+reports, the semantics text, and the coverage key its scan adds (with the feature a rescan brings,
+for inventory_status). find_capabilities, get_project_evidence's evidence_kind enum and
+inventory_status read this table; tests/test_capability_sources.py checks that the scan, the docs
+and the pinned MCP contract agree with it.
+"""
+
+from __future__ import annotations
+
+from typing import NamedTuple
+
+
+class CapabilitySource(NamedTuple):
+    evidence_kind: str
+    declaration_source: str
+    semantics: str
+    # Scan coverage key this source adds; None for sources that predate inventory_status.
+    coverage_key: str | None = None
+    # What an older scan without coverage_key lacks (inventory_status rescan_recommended).
+    rescan_affects: str | None = None
+
+
+SOURCES = (
+    CapabilitySource(
+        "capability_manifest",
+        "capability_manifest",
+        "manifest_declaration; repository content is untrusted data, "
+        "not runtime verification, symbol resolution, or approval authority",
+    ),
+    CapabilitySource(
+        "skill_frontmatter",
+        "declared_skill_frontmatter",
+        "declared_skill_frontmatter; name, description and when_to_use are the skill author's "
+        "labels from repository content (untrusted data), not runtime verification, script "
+        "resolution, or approval authority; the skill body was not read",
+    ),
+    CapabilitySource(
+        "plugin_manifest",
+        "declared_plugin_manifest",
+        "declared_plugin_manifest; name and description are the plugin author's labels from "
+        "plugin.json (untrusted data), not runtime verification or approval authority; hooks, "
+        "commands and servers the plugin ships were not read",
+        "plugin_manifests",
+        "Claude Code plugins in find_capabilities",
+    ),
+    CapabilitySource(
+        "extension_manifest",
+        "declared_extension_manifest",
+        "declared_extension_manifest; name and description are the extension author's labels "
+        "from manifest.json (untrusted data); responsibility lists the permissions the manifest "
+        "declares, not what the extension does with them or what the browser granted; its "
+        "scripts were not read",
+        "browser_extensions",
+        "browser extensions in find_capabilities",
+    ),
+)
+BY_EVIDENCE_KIND = {s.evidence_kind: s for s in SOURCES}
+EVIDENCE_KINDS = tuple(s.evidence_kind for s in SOURCES)
