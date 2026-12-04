@@ -64,6 +64,9 @@ All notable changes to this project will be documented in this file.
   code is unchanged; renaming it would be breaking under docs/VERSIONING.md)
 
 ### Changed
+- A scan root inside a git repository is named `<repository>/<prefix>` (e.g. `mono/tools`)
+  instead of its folder name alone; repository roots keep their name. Ids are unchanged; a
+  rescan renames older rows, and `show` takes the new name
 - CI: the package job also runs `python -m org_context`; the pip-audit job also audits the build
   frontend (`.github/build-requirements.txt`, with its dependencies) (code review, packaging and
   audit follow-ups)

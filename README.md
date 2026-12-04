@@ -79,7 +79,9 @@ package often differ). GitHub Actions are not dependencies, so workflows that re
 (`uses: owner/repo@ref`) come back in `workflow_action_matches`, matched on owner, repository or
 both. A scan of a root with package manifests one level down (two inside `packages/`, `apps/`,
 `services/`, `libs/`) adds `coverage.nested_package_roots_suggested`: folders to scan as their own
-roots. `provided_by` names scanned projects whose root `pyproject.toml` or
+roots. A root inside a git repository is named `<repository>/<prefix>` (`mono/tools`, not
+`tools`), so nested roots stay distinguishable across an organization; rescan to rename older
+ones. `provided_by` names scanned projects whose root `pyproject.toml` or
 `package.json` declares the searched package, so a dependency on an internal library points at
 its source (by name only; rescan older inventories to fill it). With a
 single scan root `shared_dependencies` is always empty (`single_scan_root: true`).
