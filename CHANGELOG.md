@@ -57,6 +57,9 @@ All notable changes to this project will be documented in this file.
   code is unchanged; renaming it would be breaking under docs/VERSIONING.md)
 
 ### Changed
+- CI: the package job also runs `python -m org_context`; the pip-audit job also audits the build
+  frontend (`.github/build-requirements.txt`, with its dependencies) (code review, packaging and
+  audit follow-ups)
 - docs/WIKI_LAYER.md, "Trust boundary": the SessionStart hook runs the checkout's code (`wiki fix`,
   and `pip install -e` in cloud sessions); kept for this repository, not for unread forks (code
   review #1)
