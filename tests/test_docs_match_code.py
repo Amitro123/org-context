@@ -1,0 +1,121 @@
+"""The docs name what the code has: facts are read from code and config, not hand-picked phrases.
+
+Four merged PRs once left the README listing three skill patterns, the wrong tool count and a
+stale get_reference_blueprint answer; nothing noticed until someone asked. This test fails on the
+PR that adds a pattern, tool or CI job until the docs say so, and on any stated tool count that is
+not a real one.
+"""
+
+import re
+import unittest
+from pathlib import Path
+
+from org_context.mcp_server import Session
+from org_context.skill_frontmatter import SKILL_PATTERNS
+
+ROOT = Path(__file__).resolve().parents[1]
+README = ROOT / "README.md"
+NUMBERS = {
+    w: i
+    for i, w in enumerate(
+        [
+            "zero",
+            "one",
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+            "ten",
+            "eleven",
+            "twelve",
+        ]
+    )
+}
+TOOL_COUNT = re.compile(
+    r"\b(" + "|".join(NUMBERS) + r"|\d+)\s+(?:default\s+)?(?:metadata-only\s+)?"
+    r"(?:MCP\s+)?tools\b",
+    re.IGNORECASE,
+)
+
+
+def read(path):
+    return path.read_text(encoding="utf-8")
+
+
+def prose_files():
+    yield README
+    yield ROOT / "ROADMAP.md"
+    yield ROOT / "CONTRIBUTING.md"
+    yield from sorted((ROOT / "docs").glob("*.md"))
+    yield from sorted((ROOT / "skills").rglob("*.md"))
+
+
+class DocsMatchCodeTests(unittest.TestCase):
+    def test_every_skill_pattern_is_documented(self):
+        for doc in (README, ROOT / "docs" / "CAPABILITY_MANIFEST.md"):
+            text = read(doc)
+            for pattern, _ in SKILL_PATTERNS:
+                self.assertTrue(
+                    pattern in text, f"{doc.name} does not mention {pattern}"
+                )
+
+    def test_every_mcp_tool_is_named_in_the_readme(self):
+        text = read(README)
+        tools = Session(None, evidence_pages=True, wiki=True).tools
+        for name in (t["name"] for t in tools):
+            self.assertTrue(
+                name in text, f"README.md does not name the MCP tool {name}"
+            )
+
+    def test_every_ci_job_is_named_in_the_readme(self):
+        workflow = read(ROOT / ".github" / "workflows" / "tests.yml")
+        jobs = re.findall(r"^    name: (.+)$", workflow, re.MULTILINE)
+        self.assertTrue(jobs)
+        text = read(README)
+        for job in jobs:
+            # A matrix job is documented by its fixed prefix, e.g. "unittest".
+            stem = job.split(" (", 1)[0].split("${{", 1)[0].strip()
+            self.assertTrue(stem in text, f"README.md does not name the CI job {job!r}")
+
+    def test_stated_tool_counts_are_real_ones(self):
+        def size(**flags):
+            return len(Session(None, **flags).tools)
+
+        valid = {
+            size(),
+            size(evidence_pages=True),
+            size(wiki=True),
+            size(evidence_pages=True, wiki=True),
+        }
+        wrong = []
+        for doc in prose_files():
+            for line_no, line in enumerate(read(doc).splitlines(), 1):
+                for match in TOOL_COUNT.finditer(line):
+                    word = match.group(1).lower()
+                    count = NUMBERS.get(word, int(word) if word.isdigit() else -1)
+                    if count not in valid:
+                        wrong.append(
+                            f"{doc.relative_to(ROOT)}:{line_no}: {match.group(0)}"
+                        )
+        self.assertEqual(
+            wrong,
+            [],
+            f"tool counts must be one of {sorted(valid)} (the real tool sets)",
+        )
+
+    def test_the_count_check_catches_a_stale_number(self):
+        # Positive control: the pattern does find the phrasings that went stale before.
+        for phrase in (
+            "five tools by default",
+            "has six tools",
+            "6 default metadata-only tools",
+        ):
+            self.assertIsNotNone(TOOL_COUNT.search(phrase), phrase)
+
+
+if __name__ == "__main__":
+    unittest.main()
