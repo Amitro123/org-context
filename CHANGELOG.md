@@ -57,6 +57,9 @@ All notable changes to this project will be documented in this file.
   code is unchanged; renaming it would be breaking under docs/VERSIONING.md)
 
 ### Changed
+- SessionStart hook sets `core.hooksPath` only in cloud sessions (`CLAUDE_CODE_REMOTE=true`); on a
+  local machine it prints `git config core.hooksPath .githooks` and changes no git config (code
+  review #2)
 - CI supply chain (code review #1, #4, #8): actions pinned to commit SHAs; mermaid-cli installed
   with `npm ci` from `.github/mermaid/package-lock.json` instead of `npx -y`; build backend pinned
   to `setuptools==84.2.1` and included in the pip-audit job; Dependabot covers the npm lockfile
