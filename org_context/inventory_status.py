@@ -40,6 +40,7 @@ FEATURE_FIELDS = (
         "readme_path_references",
         "README links and commands to missing files in project_card",
     ),
+    ("hooks", "Claude Code hooks in find_capabilities"),
 )
 FRESHNESS = ("current", "stale", "missing", "unchecked")
 

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Claude Code hooks as capabilities (additive): `.claude/settings.json`, `hooks/hooks.json` and
+  `plugins/*/hooks/hooks.json` hooks become `role: hook`, `declared_hook_config` capabilities with
+  event, matcher, type and script paths (checked for existence, not read); the rest of each command
+  is not stored. Coverage `hooks`, evidence kind `hook_config` (a new `evidence_kind` value);
+  `inventory_status` recommends a rescan for older scans. Found in a pilot where a repository built
+  on one skill and one hook showed no capabilities
 - Skip reason `field_too_long` (additive) for a skill, agent, plugin or extension whose
   `description` or `when_to_use` is over 1024 characters; it was reported as `invalid_field`, which
   also means a control or bidi character. Found in a pilot on a skill with a 1212-character description

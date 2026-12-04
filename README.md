@@ -129,7 +129,7 @@ frontmatter (`name`, `description`, `when_to_use` only), plugin manifests and br
 extension manifests; see
 [capability manifest](docs/CAPABILITY_MANIFEST.md); each result's `declaration_source` is
 `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest` or
-`declared_extension_manifest`), and `get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
+`declared_extension_manifest` or `declared_hook_config`), and `get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
 default 50); follow `next_offset` while `has_more` is true.
 The latter returns `not_available` for a real scanned project without a linked
 blueprint; it does not invent one. With `--wiki`, it returns the project's wiki
@@ -233,6 +233,13 @@ flowchart LR
   manifests are counted in `coverage.plugin_manifests`. Inventories scanned before this
   change need a rescan: plugin skill IDs changed to `<plugin>:<name>`. See the
   [capability manifest](docs/CAPABILITY_MANIFEST.md).
+- Claude Code hooks: `.claude/settings.json`, `hooks/hooks.json` and
+  `plugins/*/hooks/hooks.json`. Each hook becomes a `role: hook` capability
+  (`declared_hook_config`) named `hook.<event>.<script>` (`<plugin>:hook...` in a plugin), with its
+  event, matcher, type and the script paths in its command, checked for existence and not read.
+  The rest of each command is never stored, so an inline value cannot leak into the inventory.
+  `.claude/settings.local.json` is personal and not read. Skips are in `coverage.hooks`. Rescan to
+  gain them (`inventory_status` names `hooks`).
 - Browser extension manifests: a `manifest.json` (`manifest.json` to `*/*/*/manifest.json`;
   hidden and dependency directories excluded) with `manifest_version` 2 or 3, a `name` and a
   `description` becomes a `role: browser-extension` capability

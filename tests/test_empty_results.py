@@ -244,6 +244,7 @@ class FindCapabilitiesTests(Inventory):
                 "skill_frontmatter": 0,
                 "plugin_manifest": 0,
                 "extension_manifest": 0,
+                "hook_config": 0,
             },
         )
         self.assertEqual(empty["sources_in_scope"]["roles_declared"], ["service"])
@@ -276,6 +277,7 @@ class FindCapabilitiesTests(Inventory):
                 "skill_frontmatter": 1,
                 "plugin_manifest": 0,
                 "extension_manifest": 0,
+                "hook_config": 0,
             },
         )
 

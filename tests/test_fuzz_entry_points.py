@@ -23,6 +23,7 @@ from pathlib import Path
 from org_context import (
     cli,
     extension_manifest,
+    hook_config,
     readme_refs,
     skill_frontmatter,
     wiki_yaml,
@@ -88,6 +89,24 @@ SEEDS = {
         "```sh\ncd demo && python run.py\nnode ./tool.mjs; bash x.sh\ncd ..\n```\n"
         "Run `python3 go.py` and `py -3 w.py`.\n"
     ),
+    "hooks": {
+        "permissions": {"allow": ["Bash(ls)"]},
+        "hooks": {
+            "PostToolUse": [
+                {
+                    "matcher": "Bash",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": 'python3 "$CLAUDE_PROJECT_DIR/.claude/h/a.py" --x',
+                            "timeout": 30,
+                        }
+                    ],
+                }
+            ],
+            "Stop": [{"hooks": [{"type": "prompt", "prompt": "p"}]}],
+        },
+    },
     "manifest": {
         "schema_version": 1,
         "component": "c",
@@ -266,6 +285,24 @@ class EntryPointFuzzTests(unittest.TestCase):
                 self.assertNotIn("#", path, where)
 
         self.run_target("readme", readme_refs.references, (), check)
+
+    def test_hook_config(self):
+        def check(out, where):
+            for hook in out:
+                self.assertTrue(clean(hook["event"]) and clean(hook["type"]), where)
+                for script in hook["scripts"]:
+                    self.assertFalse(script["path"].startswith(("/", "~")), where)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.run_target(
+                "hooks",
+                lambda t: hook_config.parse(
+                    t.encode("utf-8", "surrogatepass"), "", root
+                ),
+                (hook_config._Skip,),
+                check,
+            )
 
     def test_capability_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -13,7 +13,8 @@
               "unverified_document",
               "capability_manifest",
               "skill_frontmatter",
-              "extension_manifest"
+              "extension_manifest",
+              "hook_config"
             ],
             "type": "string"
           },

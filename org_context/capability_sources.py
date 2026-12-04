@@ -55,6 +55,15 @@ SOURCES = (
         "browser_extensions",
         "browser extensions in find_capabilities",
     ),
+    CapabilitySource(
+        "hook_config",
+        "declared_hook_config",
+        "declared_hook_config; event, matcher and type come from the hook configuration "
+        "(untrusted data); script paths were checked for existence, not read or run, and the "
+        "rest of each command was not stored; not proof the hook is enabled or runs",
+        "hooks",
+        "Claude Code hooks in find_capabilities",
+    ),
 )
 BY_EVIDENCE_KIND = {s.evidence_kind: s for s in SOURCES}
 EVIDENCE_KINDS = tuple(s.evidence_kind for s in SOURCES)
