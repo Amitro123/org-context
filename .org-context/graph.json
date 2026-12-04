@@ -52,10 +52,10 @@
     },
     {
       "lines": [
-        54,
-        60
+        55,
+        61
       ],
-      "sha256": "228e01ba6184566c5e5e1f61021b8ff148ae730c691c047705522c1bd34fec01",
+      "sha256": "0038b1d1b8784c06cbdd705508cd596b374263e5e57cdeaa4d664504a19205a1",
       "source": "claim:blueprints/read-only-stdio-mcp-server#read-only",
       "target": "file:org_context/inventory_context.py",
       "type": "ANCHORED_IN"
@@ -152,10 +152,10 @@
     },
     {
       "lines": [
-        54,
-        60
+        55,
+        61
       ],
-      "sha256": "228e01ba6184566c5e5e1f61021b8ff148ae730c691c047705522c1bd34fec01",
+      "sha256": "0038b1d1b8784c06cbdd705508cd596b374263e5e57cdeaa4d664504a19205a1",
       "source": "claim:components/mcp-server#read-only-db",
       "target": "file:org_context/inventory_context.py",
       "type": "ANCHORED_IN"

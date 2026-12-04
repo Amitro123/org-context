@@ -22,7 +22,7 @@ flowchart LR
     subgraph EXTRACT["Bounded local extraction (no network, no code execution)"]
         B --> B1["Packages<br/>(pyproject, requirements, package.json)"]
         B --> B2["CI refs<br/>(GitHub Actions & Azure Pipelines)"]
-        B --> B3["Capabilities<br/>(org-context.manifest.json, skill/agent<br/>frontmatter, plugin.json)"]
+        B --> B3["Capabilities<br/>(org-context.manifest.json, skill/agent<br/>frontmatter, plugin.json,<br/>extension manifest.json)"]
         B --> B4["Git & docs metadata<br/>(HEAD, git_root_relation, SHA256)"]
         B --> B5["Project wiki (if present)<br/>(.org-context/wiki: claim-anchored pages,<br/>freshness checked against files)"]
     end
@@ -121,7 +121,8 @@ false when nothing is scanned. Then
 `find_projects_using(technology, ecosystem?, offset?, limit?)`,
 `find_capabilities(query, role?, project_id?, offset?, limit?)` (backed by
 optional root `org-context.manifest.json` files, Claude Code skill and agent
-frontmatter (`name`, `description`, `when_to_use` only) and plugin manifests; see
+frontmatter (`name`, `description`, `when_to_use` only), plugin manifests and browser
+extension manifests; see
 [capability manifest](docs/CAPABILITY_MANIFEST.md)), and
 `get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
 default 50); follow `next_offset` while `has_more` is true.
@@ -227,6 +228,14 @@ flowchart LR
   manifests are counted in `coverage.plugin_manifests`. Inventories scanned before this
   change need a rescan: plugin skill IDs changed to `<plugin>:<name>`. See the
   [capability manifest](docs/CAPABILITY_MANIFEST.md).
+- Browser extension manifests: a `manifest.json` (`manifest.json` to `*/*/*/manifest.json`;
+  hidden and dependency directories excluded) with `manifest_version` 2 or 3, a `name` and a
+  `description` becomes a `role: browser-extension` capability
+  (`declared_extension_manifest`): the slugged name is the `capability_id`, and
+  `responsibility` lists the declared permissions, host permissions and content-script matches.
+  Scripts are not read. Other `manifest.json` files (web app manifests) are counted, not
+  indexed; unusable ones are skipped in `coverage.browser_extensions`, never failing the scan.
+  Rescan to gain them (`inventory_status` names `browser_extensions`).
 - Conventional root `azure-pipelines.yml` / `.yaml` and `azure-pipelines-*`
   YAML files: bounded lexical `template:` and simple `resources.repositories`
   declarations only. No Azure/DevOps connection, template expansion, or run lookup.

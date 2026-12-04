@@ -239,7 +239,12 @@ class FindCapabilitiesTests(Inventory):
         self.assertEqual(empty["sources_in_scope"]["declared_capabilities"], 3)
         self.assertEqual(
             empty["sources_in_scope"]["by_declaration_source"],
-            {"capability_manifest": 3, "skill_frontmatter": 0, "plugin_manifest": 0},
+            {
+                "capability_manifest": 3,
+                "skill_frontmatter": 0,
+                "plugin_manifest": 0,
+                "extension_manifest": 0,
+            },
         )
         self.assertEqual(empty["sources_in_scope"]["roles_declared"], ["service"])
         self.assertIn("not_indexed_path_patterns_suggested", result)
@@ -266,7 +271,12 @@ class FindCapabilitiesTests(Inventory):
         self.assertEqual(empty["kind"], empty_results.NO_MATCH)
         self.assertEqual(
             empty["sources_in_scope"]["by_declaration_source"],
-            {"capability_manifest": 0, "skill_frontmatter": 1, "plugin_manifest": 0},
+            {
+                "capability_manifest": 0,
+                "skill_frontmatter": 1,
+                "plugin_manifest": 0,
+                "extension_manifest": 0,
+            },
         )
 
     def test_end_of_pagination(self):

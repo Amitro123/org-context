@@ -12,7 +12,8 @@
               "plugin_manifest",
               "unverified_document",
               "capability_manifest",
-              "skill_frontmatter"
+              "skill_frontmatter",
+              "extension_manifest"
             ],
             "type": "string"
           },

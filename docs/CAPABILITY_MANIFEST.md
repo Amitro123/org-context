@@ -145,13 +145,48 @@ without them is skipped and counted in `coverage.plugin_manifests` (`missing_nam
 `missing_description`, `invalid_field`, `duplicate_capability_id`). `marketplace.json` stays
 evidence only. Hooks, commands and server code are not read.
 
+### Fourth source: browser extension manifests
+
+A browser extension (Chrome, Edge, Firefox WebExtensions) describes itself in `manifest.json`. These
+files are read in a separate bounded pass, like skill frontmatter: `manifest.json`,
+`*/manifest.json`, `*/*/manifest.json` and `*/*/*/manifest.json`, skipping hidden directories and
+`node_modules`, `vendor`, `build`, `dist`, `site-packages` and `__pycache__` (a built copy in `dist`
+is not a second extension). A file is an extension manifest when it is a strict-JSON object with an
+integer `manifest_version` of 2 or 3; any other `manifest.json` (a web app manifest, say) is counted
+in `not_extension_manifests` and not listed.
+
+An extension with a `name` and a `description` becomes one capability:
+
+| Field | From |
+|---|---|
+| `role` | `browser-extension` |
+| `component` | the directory holding `manifest.json` (the scan root name at the root) |
+| `capability_id` | `name`, lowercased, each run of other characters than `a-z0-9._-` turned into `-` (`Example Lens` → `example-lens`); must then match the slug syntax |
+| `summary` | `description` (at most 1024 characters) |
+| `responsibility` | `Browser extension "<name>", Manifest V<n>.` and the declared `permissions`, `optional_permissions`, `host_permissions` and `content_scripts[].matches`, de-duplicated, cut to 1024 characters with `(+N more)` |
+| `declaration_source` | `declared_extension_manifest` |
+
+The permission lists are what the manifest declares, not what the browser granted or what the
+extension does with them. Non-string permission entries (MV2 objects) are left out. Scripts,
+`_locales` and every other file are not read; a `__MSG_...__` name or description is skipped as
+`localized_text`. The entry point is `manifest.json` itself, `path_status: observed_local_file`
+with its `file_sha256`; evidence kind `extension_manifest`, method `bounded_json_parser`, `content`
+NULL.
+
+Limits (separate from the main scan's): `65536` bytes per file, `256` candidates, `64` files read.
+Skip reasons in `coverage.browser_extensions`: `invalid_path`, `symlink`, `not_a_file`,
+`read_error`, `too_large`, `malformed_json` (including JSON with comments, which Chrome accepts),
+`missing_name`, `invalid_name`, `localized_text`, `missing_description`, `invalid_field`,
+`duplicate_capability_id` (a manifest or plugin id wins; extensions are read before skill
+frontmatter, so they win over a skill of the same id), `file_limit`.
+
 ## 3. MCP tool: `find_capabilities`
 
 `find_capabilities(query, role?, project_id?, offset?, limit?)`:
 - Deterministic case-insensitive token matching over `capability_id`, `component`, `role`, `summary`, `responsibility`, and entrypoint/reference paths and symbols.
 - Executes within one SQLite read snapshot (`SAVEPOINT`), ordered deterministically by `project_id, capability_id` (`limit` `1..20`, default `20`).
 - Returns `manifest_evidence` (manifest path and SHA256, distinct from referenced `file_sha256`), `git_root_relation` / `git_relative_prefix` (preserving monorepo subdirectory identity), `snapshot`, `out_of_scope`, and explicit no-match coverage limits.
-- Each result has `declaration_source`: `capability_manifest` or `declared_skill_frontmatter`. Skill rows keep the same shape (`manifest_evidence` points at the SKILL.md path with kind `skill_frontmatter`) and carry `declaration_semantics` stating that the labels are the skill author's untrusted data and that the body was not read. Filter with `role: "skill"` or `role: "agent"`.
+- Each result has `declaration_source`: `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest` or `declared_extension_manifest`. Skill rows keep the same shape (`manifest_evidence` points at the SKILL.md path with kind `skill_frontmatter`) and carry `declaration_semantics` stating that the labels are the skill author's untrusted data and that the body was not read. Filter with `role: "skill"` or `role: "agent"`.
 - Legacy SQLite databases without the `capabilities` table still open and return `results: []` with `unknowns: ["Legacy inventory has no capabilities table; rescan required"]`.
 
 ### Where a query matched

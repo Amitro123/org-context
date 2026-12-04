@@ -16,6 +16,7 @@ from typing import Any
 from . import (
     DEPENDENCY_SCHEMA_VERSION,
     GRAPH_SCHEMA_VERSION,
+    extension_manifest,
     safe_io,
     skill_frontmatter,
     wiki_audit,
@@ -710,6 +711,49 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         )
         structures.extend({"path": name, **item} for item in parsed_structures)
     plugin_coverage = _plugin_capabilities(root, pid, plugin_pending, caps)
+    ext_decls, extension_coverage = extension_manifest.collect(
+        root, {c[3] for c in caps}, safe
+    )
+    for decl in ext_decls:
+        eid = digest(pid + ":" + decl["path"] + ":" + decl["sha256"])
+        records.append(
+            (
+                eid,
+                pid,
+                decl["path"],
+                decl["sha256"],
+                extension_manifest.EVIDENCE_KIND,
+                extension_manifest.EVIDENCE_METHOD,
+                None,
+            )
+        )
+        checked.append(decl["path"])
+        payload = {
+            "source": extension_manifest.DECLARATION_SOURCE,
+            "entrypoints": [
+                {
+                    "path": decl["path"],
+                    "path_status": "observed_local_file",
+                    "file_sha256": decl["sha256"],
+                    "symbol": None,
+                    "symbol_status": None,
+                }
+            ],
+            "references": [],
+            "out_of_scope": [],
+        }
+        caps.append(
+            (
+                pid,
+                decl["component"],
+                decl["role"],
+                decl["capability_id"],
+                decl["summary"],
+                decl["responsibility"],
+                json.dumps(payload, ensure_ascii=True),
+                eid,
+            )
+        )
     skill_decls, skill_coverage = skill_frontmatter.collect_skill_declarations(
         root, {c[3] for c in caps}, safe
     )
@@ -808,6 +852,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         "skill_frontmatter": skill_coverage,
         "library_skill_files": skill_coverage["library_candidates_found"],
         "plugin_manifests": plugin_coverage,
+        "browser_extensions": extension_coverage,
         "declared_package_names": declared_names,
     }
     nested = nested_package_roots(root)

@@ -5,8 +5,8 @@ page_type: component
 summary: Serves the scanned SQLite inventory to coding agents over newline-delimited JSON-RPC on stdio, read-only, with opt-in tools behind flags.
 tags: [mcp, json-rpc, stdio, sqlite, read-only]
 related_pages: [capabilities/untrusted-text-fencing, blueprints/read-only-stdio-mcp-server]
-source_commit: 7f5b2404b24b512173dc30cbd7fee92afcfeb268
-generated_at: 2026-12-04T08:06:28Z
+source_commit: a9147273508cb19934755a468375427aac131132
+generated_at: 2026-12-04T22:04:32Z
 generator: org-context-wiki@1
 claims:
   - id: stdio-framing
@@ -30,8 +30,8 @@ claims:
     statement: Context opens the inventory with a mode=ro SQLite URI and sets PRAGMA query_only, so tools cannot write.
     anchors:
       - path: org_context/inventory_context.py
-        lines: [54, 60]
-        sha256: 228e01ba6184566c5e5e1f61021b8ff148ae730c691c047705522c1bd34fec01
+        lines: [55, 61]
+        sha256: 0038b1d1b8784c06cbdd705508cd596b374263e5e57cdeaa4d664504a19205a1
         snippet_sha256: af713a98b893e432cb2f221b33aa6d0594cd6475a5ae3171ea258c617f02a9d4
   - id: stderr-logging
     kind: configures
