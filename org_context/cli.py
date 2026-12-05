@@ -17,6 +17,7 @@ from . import (
     DEPENDENCY_SCHEMA_VERSION,
     GRAPH_SCHEMA_VERSION,
     extension_manifest,
+    readme_refs,
     safe_io,
     skill_frontmatter,
     wiki_audit,
@@ -525,6 +526,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
     plugin_pending: list[Any] = []
     declared_names: list[dict[str, str]] = []
     workflow_mentions: dict[str, Any] = {}
+    readme: tuple[str, str] | None = None
     found = {root / n for n in ALLOWED}
     for pattern in PATTERNS:
         found.update(root.glob(pattern))
@@ -689,6 +691,8 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
                 content = text
                 kind = "unverified_document"
                 method = "reference_text"
+                if name.startswith("README") and (readme is None or name < readme[0]):
+                    readme = (name, text)
         except SourceFormatError as exc:
             raise ValueError("Cannot process " + name + ": " + str(exc)) from None
         except (
@@ -853,6 +857,10 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         "library_skill_files": skill_coverage["library_candidates_found"],
         "plugin_manifests": plugin_coverage,
         "browser_extensions": extension_coverage,
+        "readme_path_references": {
+            "readme": readme[0] if readme else None,
+            **readme_refs.missing(root, readme[1] if readme else "", safe),
+        },
         "declared_package_names": declared_names,
     }
     nested = nested_package_roots(root)

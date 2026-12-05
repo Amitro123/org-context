@@ -20,7 +20,13 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from org_context import cli, extension_manifest, skill_frontmatter, wiki_yaml
+from org_context import (
+    cli,
+    extension_manifest,
+    readme_refs,
+    skill_frontmatter,
+    wiki_yaml,
+)
 from org_context.capabilities import parse_capability_manifest
 from org_context.ci_installs import ci_install_declarations
 from org_context.validation import CAP_ID
@@ -76,6 +82,11 @@ SEEDS = {
     "pipeline": (
         "trigger: none\nresources:\n  repositories:\n    - repository: t\n"
         "      name: org/templates\nsteps:\n  - template: build.yml@t\n  - script: pip install a\n"
+    ),
+    "readme": (
+        '# T\n[a](docs/a.md#x) ![b](img/b.png "t") [c](https://x.invalid)\n'
+        "```sh\ncd demo && python run.py\nnode ./tool.mjs; bash x.sh\ncd ..\n```\n"
+        "Run `python3 go.py` and `py -3 w.py`.\n"
     ),
     "manifest": {
         "schema_version": 1,
@@ -246,6 +257,15 @@ class EntryPointFuzzTests(unittest.TestCase):
 
         self.run_target("workflow", github, (ValueError,))
         self.run_target("pipeline", azure, (ValueError,))
+
+    def test_readme_references(self):
+        def check(out, where):
+            for path, kind in out:
+                self.assertIn(kind, ("link", "command"), where)
+                self.assertTrue(path and not path.startswith(("/", "#")), where)
+                self.assertNotIn("#", path, where)
+
+        self.run_target("readme", readme_refs.references, (), check)
 
     def test_capability_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:

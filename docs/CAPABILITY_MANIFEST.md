@@ -126,7 +126,7 @@ A file that cannot be used is skipped, never failing the root scan. Skips are re
 `{path, reason}` entries, `skipped_count`, `skipped_by_reason`, `truncated`, `limits`). Skip reasons:
 `invalid_path`, `symlink` (any symlink on the path; the target is not opened), `not_a_file`,
 `read_error`, `no_frontmatter`, `malformed_frontmatter`, `frontmatter_too_large`, `missing_name`,
-`invalid_name`, `missing_description`, `invalid_field`, `duplicate_capability_id` (a manifest
+`invalid_name`, `missing_description`, `invalid_field` (a control or bidi character), `field_too_long` (`description` or `when_to_use` over 1024 characters), `duplicate_capability_id` (a manifest
 capability with that id wins; otherwise the lexically first path wins), `file_limit`.
 
 An invalid `org-context.manifest.json` still fails the whole root scan, skills included.
@@ -142,7 +142,7 @@ becomes one capability: `role: plugin`, component the plugin directory (or the s
 `declaration_source: declared_plugin_manifest`. The checks are those of skill frontmatter: a slug
 `name`, a description of at most 1024 characters with no control or bidi characters. A manifest
 without them is skipped and counted in `coverage.plugin_manifests` (`missing_name`, `invalid_name`,
-`missing_description`, `invalid_field`, `duplicate_capability_id`). `marketplace.json` stays
+`missing_description`, `invalid_field`, `field_too_long`, `duplicate_capability_id`). `marketplace.json` stays
 evidence only. Hooks, commands and server code are not read.
 
 ### Fourth source: browser extension manifests
@@ -176,7 +176,7 @@ NULL.
 Limits (separate from the main scan's): `65536` bytes per file, `256` candidates, `64` files read.
 Skip reasons in `coverage.browser_extensions`: `invalid_path`, `symlink`, `not_a_file`,
 `read_error`, `too_large`, `malformed_json` (including JSON with comments, which Chrome accepts),
-`missing_name`, `invalid_name`, `localized_text`, `missing_description`, `invalid_field`,
+`missing_name`, `invalid_name`, `localized_text`, `missing_description`, `invalid_field`, `field_too_long`,
 `duplicate_capability_id` (a manifest or plugin id wins; extensions are read before skill
 frontmatter, so they win over a skill of the same id), `file_limit`.
 
@@ -199,3 +199,17 @@ responsibility; `paths_and_symbols_only` when no token is; `mixed` otherwise. Wh
 capabilities match is unchanged (tokens are substrings of declared text, paths and
 symbols); the report only shows why, so a path-only hit is not read as a statement
 about what the capability does.
+
+### Near misses
+
+Every token must still match. When the full matches fit on one page (the first page, no
+`has_more`), the answer adds:
+
+- `partial_matches`: up to five capabilities whose declared text (id, component, role, summary,
+  responsibility; never paths alone) has some of the tokens, each with `matched_tokens` and
+  `missing_tokens`. They are ranked by tokens matched, then tokens in the id. `matched_by_initials`
+  marks missing tokens the declaration has as initials (`pull request` against a declared `PR`) or
+  spelled out (`pr` against `pull request`); they count for the rank, not as a match.
+  `partial_semantics` says they are not matches.
+- `uncovered_tokens`: query tokens no capability in scope contains anywhere, with
+  `uncovered_semantics`.

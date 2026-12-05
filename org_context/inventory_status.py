@@ -36,6 +36,10 @@ FEATURE_FIELDS = (
         "skills outside Claude Code load paths in find_capabilities",
     ),
     ("browser_extensions", "browser extensions in find_capabilities"),
+    (
+        "readme_path_references",
+        "README links and commands to missing files in project_card",
+    ),
 )
 FRESHNESS = ("current", "stale", "missing", "unchecked")
 

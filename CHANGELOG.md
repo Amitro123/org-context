@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Skip reason `field_too_long` (additive) for a skill, agent, plugin or extension whose
+  `description` or `when_to_use` is over 1024 characters; it was reported as `invalid_field`, which
+  also means a control or bidi character. Found in a pilot on a skill with a 1212-character description
+- `find_capabilities` `partial_matches` and `uncovered_tokens` (additive): when the full matches
+  fit on one page, up to five capabilities matching some query tokens in declared text, ranked by
+  tokens matched, with initials counted (`matched_by_initials`: `PR` for `pull request`, and the
+  reverse). Found in a pilot where `review pull request` missed a skill described as reviewing a
+  `PR`
+- Scan coverage `readme_path_references` (additive): relative links and interpreter commands in
+  the root README that point at files missing under the scan root, shown in `project_card`;
+  `inventory_status` recommends a rescan for older scans. Found in a pilot where a README's
+  documented entry point (`python audit.py`) and its LICENSE link had no file
 - `org_context/capability_sources.py`: one table of `find_capabilities` sources (evidence kind,
   `declaration_source`, semantics, coverage key, rescan feature). `find_capabilities` and the
   `evidence_kind` enum read it; `tests/test_capability_sources.py` checks the scan, docs and
