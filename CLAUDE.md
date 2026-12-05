@@ -25,6 +25,8 @@ with `encoding="utf-8"` in tests.
 - When a change adds a skill pattern, an MCP tool or a CI job, say so in the README in the same
   PR; `tests/test_docs_match_code.py` fails until it does, and on any tool count that is not a real
   one.
+- Adding a source, a parser or a new input form: follow `.claude/skills/adding-a-source/SKILL.md`
+  from its first step (what is stored and what must never be, agreed before any code).
 - A new `find_capabilities` source is one row in `org_context/capability_sources.py`;
   `tests/test_capability_sources.py` fails until the scan, docs, `inventory_status` and the
   `evidence_kind` enum agree with it.
