@@ -632,8 +632,9 @@ class SkillScanTests(TestCase):
         self.assertEqual(
             cov["checked"], ["README.md", "org-context.manifest.json", "pyproject.toml"]
         )
-        self.assertEqual(res["capability_count"], 1)
-        self.assertEqual(res["evidence_count"], 3)
+        # The manifest's capability and the project-summary from the declared name "x".
+        self.assertEqual(res["capability_count"], 2)
+        self.assertEqual(res["evidence_count"], 4)
         self.assertEqual(res["dependency_count"], 1)
         skill = cov["skill_frontmatter"]
         self.assertEqual(skill["indexed"], 0)

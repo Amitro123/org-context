@@ -77,6 +77,14 @@ def _rescan_reasons(payload):
                 "may hold an option's value in their place, and a rescan replaces it",
             }
         )
+    summary = payload.get("project_summary")
+    if isinstance(summary, dict) and "package_names_from" not in summary:
+        reasons.append(
+            {
+                "missing": "project_summary.package_names_from",
+                "affects": "find_capabilities by a project's declared package name",
+            }
+        )
     return reasons
 
 

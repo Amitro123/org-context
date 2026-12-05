@@ -1032,6 +1032,7 @@ def scan(
         description,
         {c[3] for c in caps},
         readme_opt_in=readme_summary,
+        names=declared_names,
     )
     if summary_decl:
         shas = [
