@@ -7,13 +7,16 @@
 """
 
 import contextlib
+import json
 import os
+import sqlite3
 import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
-from org_context import cli
+from org_context import cli, coverage_hints, inventory_status
 from org_context.ci_installs import ci_install_declarations
 from org_context.coverage_hints import MAX_SUGGESTED_ROOTS, nested_package_roots
 from org_context.inventory_context import Context
@@ -154,13 +157,61 @@ class NestedRootTests(Monorepo):
             os.symlink(outside, self.repo / "linked", target_is_directory=True)
         coverage = self.scan(self.repo)["coverage"]
         hint = coverage["nested_package_roots_suggested"]
-        self.assertEqual(hint["paths"], ["backend", "frontend", "packages/shared"])
+        self.assertEqual(
+            hint["paths"], ["backend", "frontend", "deep/inner", "packages/shared"]
+        )
         self.assertFalse(hint["truncated"])
         self.assertIn("not discovered", hint["semantics"])
-        self.assertNotIn(
-            "nested_package_roots_suggested",
-            self.scan(self.repo / "backend")["coverage"],
+        inner = self.scan(self.repo / "backend")["coverage"]
+        self.assertEqual(inner["nested_package_roots_suggested"]["paths"], [])
+
+    def test_packages_outside_conventional_folders_are_suggested(self):
+        # From a pilot: modules/<name> and samples/<group>/<name> got no suggestion, because only
+        # packages/, apps/, services/ and libs/ were searched below the first level.
+        self.write("pyproject.toml", "[project]\nname='mono'\n")
+        self.write("modules/evaluation/pyproject.toml", "[project]\nname='ev'\n")
+        self.write("samples/redteam/case-a/package.json", '{"name": "a"}')
+        self.write("samples/redteam/case-b/requirements.txt", "x\n")
+        self.write("a/b/c/d/e/pyproject.toml", "")  # below MAX_DEPTH
+        self.write("packages/README.md", "# none\n")
+        hint = self.scan(self.repo)["coverage"]["nested_package_roots_suggested"]
+        self.assertEqual(
+            hint["paths"],
+            [
+                "modules/evaluation",
+                "samples/redteam/case-a",
+                "samples/redteam/case-b",
+            ],
         )
+        self.assertEqual(hint["max_depth"], 4)
+        self.assertFalse(hint["truncated"])
+
+    def test_scans_with_the_older_search_are_flagged_for_rescan(self):
+        self.write("pyproject.toml", "[project]\nname='mono'\n")
+        self.scan(self.repo)
+        db = sqlite3.connect(self.path)
+        try:
+            payload = json.loads(
+                db.execute("SELECT payload FROM scan_coverage").fetchone()[0]
+            )
+            del payload["nested_package_roots_suggested"]
+            db.execute("UPDATE scan_coverage SET payload=?", (json.dumps(payload),))
+            db.commit()
+        finally:
+            db.close()
+        context = Context(self.path)
+        try:
+            status = inventory_status.status(context, {})
+        finally:
+            context.close()
+        self.assertIn("nested_package_roots_suggested.max_depth", json.dumps(status))
+
+    def test_an_exhausted_listing_budget_is_reported(self):
+        for i in range(30):
+            self.write(f"wide/d{i:02d}/x.txt", "")
+        with mock.patch.object(coverage_hints, "MAX_DIRS_LISTED", 10):
+            hint = nested_package_roots(self.repo)
+        self.assertTrue(hint["truncated"])
 
     def test_suggestions_are_bounded(self):
         for i in range(MAX_SUGGESTED_ROOTS + 5):

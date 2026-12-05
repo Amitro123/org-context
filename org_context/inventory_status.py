@@ -81,6 +81,15 @@ def _rescan_reasons(payload):
                 "may hold an option's value in their place, and a rescan replaces it",
             }
         )
+    nested = payload.get("nested_package_roots_suggested")
+    if not (isinstance(nested, dict) and "max_depth" in nested):
+        reasons.append(
+            {
+                "missing": "nested_package_roots_suggested.max_depth",
+                "affects": "nested package folders suggested in coverage; older scans searched "
+                "only one level (two inside packages/, apps/, services/, libs/)",
+            }
+        )
     summary = payload.get("project_summary")
     if isinstance(summary, dict) and "package_names_from" not in summary:
         reasons.append(

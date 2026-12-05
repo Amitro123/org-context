@@ -163,6 +163,12 @@ All notable changes to this project will be documented in this file.
   never stored. Found in a pilot where a `postinstall` piping a download into a shell was reported
   nowhere. Coverage `npm_install_scripts_checked`; `inventory_status` recommends a rescan for
   older scans
+- Nested package suggestions reach every folder: `coverage.nested_package_roots_suggested` searched
+  one level below the root (two inside `packages/`, `apps/`, `services/`, `libs/`), so a monorepo
+  laid out as `modules/<name>` or `samples/<group>/<name>` got no suggestion. It now searches every
+  folder breadth first, down to four levels (`max_depth`), and is always recorded: an empty
+  `paths` says none were found. Found in a pilot; `inventory_status` recommends a rescan for older
+  scans
 - `find_capabilities` finds a project by its declared package name: the `project-summary`
   capability now includes the `name` of a root `pyproject.toml` or `package.json`, and a project
   with a name but no description gets one. Found in a pilot where a project named for what it does
