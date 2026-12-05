@@ -119,15 +119,17 @@ class StatusTests(unittest.TestCase):
                 "hooks",
                 "mcp_servers",
                 "project_summary",
+                "npm_install_scripts_checked",
             ],
         )
-        self.assertIn("provided_by", reasons[-7]["affects"])
-        self.assertIn("load paths", reasons[-6]["affects"])
-        self.assertIn("browser extensions", reasons[-5]["affects"])
-        self.assertIn("missing files", reasons[-4]["affects"])
-        self.assertIn("hooks", reasons[-3]["affects"])
-        self.assertIn("MCP server", reasons[-2]["affects"])
-        self.assertIn("README and package descriptions", reasons[-1]["affects"])
+        self.assertIn("provided_by", reasons[-8]["affects"])
+        self.assertIn("load paths", reasons[-7]["affects"])
+        self.assertIn("browser extensions", reasons[-6]["affects"])
+        self.assertIn("missing files", reasons[-5]["affects"])
+        self.assertIn("hooks", reasons[-4]["affects"])
+        self.assertIn("MCP server", reasons[-3]["affects"])
+        self.assertIn("README and package descriptions", reasons[-2]["affects"])
+        self.assertIn("npm install-time scripts", reasons[-1]["affects"])
         self.assertIn("Rescan api", out["next_step"])
 
     def test_legacy_database_without_coverage_or_wiki(self):

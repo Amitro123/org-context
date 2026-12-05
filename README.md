@@ -304,7 +304,9 @@ A snapshot records omitted declarations by file and reason (directives, direct
 references, environment markers, dynamic action references or unsupported
 expressions) without storing the
 omitted text. It also reports detected structures that are not expanded:
-dependency-group includes, uv/npm workspaces and Poetry tables. Requirement
+dependency-group includes, uv/npm workspaces and Poetry tables. A `package.json` with an
+install-time script (`preinstall`, `install`, `postinstall`, `prepare`) is reported as
+`npm install script: <name>`, without its command. Requirement
 includes, environment-marker evaluation and workspace member discovery are not
 implemented; nested packages require explicit roots (a scan suggests them in
 `nested_package_roots_suggested`). Legacy DBs can be read, but

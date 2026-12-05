@@ -158,6 +158,11 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- npm install-time scripts are reported: a `package.json` `preinstall`, `install`, `postinstall` or
+  `prepare` script is a `partial_structures` entry (`npm install script: <name>`); its command is
+  never stored. Found in a pilot where a `postinstall` piping a download into a shell was reported
+  nowhere. Coverage `npm_install_scripts_checked`; `inventory_status` recommends a rescan for
+  older scans
 - `find_capabilities` finds a project by its declared package name: the `project-summary`
   capability now includes the `name` of a root `pyproject.toml` or `package.json`, and a project
   with a name but no description gets one. Found in a pilot where a project named for what it does

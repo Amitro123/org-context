@@ -180,7 +180,40 @@ def _hostile_args(r, i):
     return command, head + args
 
 
+# Scripts npm runs on install, per npm's documented lifecycle; written out here, not read from the
+# code under test.
+_NPM_INSTALL = ("preinstall", "install", "postinstall", "prepare")
+
+
+def _npm_scripts(r):
+    """(scripts, expected install-script names) in a random mix of keys."""
+    keys = list(_NPM_INSTALL) + [
+        "test",
+        "build",
+        "start",
+        "postbuild",
+        "lint",
+    ]
+    chosen = r.sample(keys, r.randint(0, len(keys)))
+    scripts = {k: f"echo {k}" for k in chosen}
+    return scripts, {k for k in chosen if k in _NPM_INSTALL}
+
+
 class NoSilentDropTests(unittest.TestCase):
+    def test_npm_every_install_script_is_reported(self):
+        for seed in range(ITERATIONS):
+            r = random.Random(seed)
+            scripts, expected = _npm_scripts(r)
+            doc = {"name": "x", "scripts": scripts}
+            if r.random() < 0.3:
+                doc["dependencies"] = {"left-pad": "^1"}
+            _, _, structures = cli.parse_with_notes("package.json", json.dumps(doc))
+            reported = {
+                s["structure"].removeprefix("npm install script: ") for s in structures
+            }
+            with self.subTest(seed=seed, scripts=sorted(scripts)):
+                self.assertEqual(reported, expected)
+
     def test_mcp_option_values_are_never_a_package_or_script(self):
         for seed in range(ITERATIONS):
             r = random.Random(seed)
