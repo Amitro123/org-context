@@ -5,8 +5,8 @@ page_type: capability
 summary: Repository and agent-written text returned by MCP tools is wrapped in fence markers, stripped of bidi and zero-width characters, and cannot close its own fence.
 tags: [security, prompt-injection, mcp, sanitization]
 related_pages: [components/mcp-server]
-source_commit: e91310e73a6e1df078af70b54d504cf31c02ac0d
-generated_at: 2026-12-03T23:41:07Z
+source_commit: 76d00133c1b6a4ef96e8205321a0c30e96e38d7c
+generated_at: 2026-12-05T08:36:08Z
 generator: org-context-wiki@1
 claims:
   - id: fence-markers
@@ -15,7 +15,7 @@ claims:
     anchors:
       - path: org_context/evidence_pages.py
         lines: [14, 15]
-        sha256: cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399
+        sha256: b344821c29affecd30286b88c5d3a001dba7e5803f882e2c135bc58880e367d7
         snippet_sha256: 1b4d46f570abd1f0e3464bea429545a179067323841d9bf6f7402f31350dab8f
   - id: strip-hidden
     kind: implements
@@ -23,31 +23,31 @@ claims:
     anchors:
       - path: org_context/evidence_pages.py
         lines: [16, 46]
-        sha256: cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399
+        sha256: b344821c29affecd30286b88c5d3a001dba7e5803f882e2c135bc58880e367d7
         snippet_sha256: e8746940e61c48815c5a6a3abae84337665577bc8b8f9390e396a15b9f54796c
   - id: escape-end-marker
     kind: implements
-    statement: _neutralize_markers rewrites any end marker inside the text, so content cannot close the fence early.
+    statement: _neutralize_markers rewrites any begin or end marker inside the text, so content cannot open or close a fence.
     anchors:
       - path: org_context/evidence_pages.py
-        lines: [48, 50]
-        sha256: cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399
-        snippet_sha256: 62c59117d3a6a439367fbb355ebc778b7c46dff44c49e92459086e7cbecb9e72
+        lines: [48, 52]
+        sha256: b344821c29affecd30286b88c5d3a001dba7e5803f882e2c135bc58880e367d7
+        snippet_sha256: bb80d84c812f9cfecaee9f99e86b9c9ffcc9e67a6e0bb5fa6953e0d1dd21253b
   - id: fenced-evidence
     kind: invokes
-    statement: read_evidence sanitizes and neutralizes each page of stored evidence and labels the fence with the source path and offset.
+    statement: read_evidence passes each page of stored evidence to fence, labelled with the source path and offset.
     anchors:
       - path: org_context/evidence_pages.py
-        lines: [176, 181]
-        sha256: cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399
-        snippet_sha256: c5bbb070cad1c8f5c01379d71fd127848cb51c563ed0317ff51001828219cf75
+        lines: [204, 204]
+        sha256: b344821c29affecd30286b88c5d3a001dba7e5803f882e2c135bc58880e367d7
+        snippet_sha256: 1b547c4d54c24151801cd3be349d35107c0207cb5867ac29126a69e088a8b913
   - id: fenced-wiki
     kind: invokes
     statement: get_wiki_page passes each page body through _fence, which uses the same sanitising and escaping helpers.
     anchors:
       - path: org_context/wiki_tools.py
-        lines: [533, 533]
-        sha256: b97d31f90e65645a5cc7616da6b0fd2e12089965429bb4153ba5e5b9c95cdd50
+        lines: [524, 524]
+        sha256: 7ebf5d61f66eec09db930e5a471df44d53deb24ef25d77067499b82895ede42a
         snippet_sha256: 6988d79535d7c6b1745ba76e85136c5d2e9c47b3e39fb45bafc7a6304ed8797f
 ---
 
@@ -55,7 +55,7 @@ claims:
 
 - Fenced output has fixed begin and end markers [claim:fence-markers].
 - Hidden characters are stripped and the response says so [claim:strip-hidden].
-- Content cannot forge the end marker [claim:escape-end-marker].
+- Content cannot forge a begin or end marker [claim:escape-end-marker].
 - Evidence pages and wiki bodies both go through these helpers [claim:fenced-evidence] [claim:fenced-wiki].
 
 ## How to reuse

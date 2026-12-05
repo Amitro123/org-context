@@ -148,6 +148,23 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- Hash-locked requirements files (`pip-compile --generate-hashes`) are extracted: backslash
+  continuations are joined and `--hash` options dropped; every package was skipped as a path
+- `pyproject.toml` with `dynamic = ["dependencies"]` reports a `dynamic dependencies` structure
+  instead of looking like a project with no dependencies
+- The discovery cap keeps root manifests and dependency files first and drops workflows first; a
+  root with more than 128 plugin manifests lost its `pyproject.toml` and `requirements.txt`
+- Azure Pipelines steps inside `- ${{ if ... }}:` or `- ${{ each ... }}:` insertions are read for
+  CI installs; they were dropped without a note
+- A plugin reached through a marketplace `source`, and marketplace plugin names, count
+  `field_truncated` when cut, like a directly scanned plugin manifest
+- Fences cannot be forged from the label or the body: begin markers are escaped as well as end
+  markers, and a path label is cleaned of line breaks, controls and `>>`. Project card excerpts
+  (`--evidence-pages`) are fenced too, and `wiki` page bodies use the same fence
+- `wiki fix` with a `log.md` over 512,000 bytes reports that this run's entries were not appended
+  (L10) instead of a conflict on every run, and leaves the log untouched
+- `project_card` dependencies and `shared_dependencies` results have a total order, so paging is
+  stable when a name repeats across scopes or files
 - MCP batch responses stay within the 1,000,000-character cap at every size: each item reserves
   room for its error envelope, so a near-full batch no longer overshoots (code review #5)
 - `wiki fix` no longer overwrites a page, `log.md` or a generated file an author changed while it

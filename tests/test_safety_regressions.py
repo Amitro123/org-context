@@ -297,7 +297,13 @@ class ContentGateTests(SafetyCase):
         c = self.context()
         card = c.call("project_card", {"project_id": pid}, include_content=True)
         e = next(e for e in card["evidence"] if e["path"] == "README.md")
-        self.assertEqual(len(e["content_excerpt"]), 1500)
+        header, body, end = (
+            e["content_excerpt"].split("\n", 1)[0],
+            *e["content_excerpt"].split("\n", 1)[1].rsplit("\n", 1),
+        )
+        self.assertEqual(header, "<<UNTRUSTED REPOSITORY TEXT README.md>>")
+        self.assertEqual((len(body), end), (1500, "<<END UNTRUSTED>>"))
+        self.assertTrue(e["content_untrusted"])
         self.assertTrue(e["excerpt_truncated"])
         self.assertFalse(e["content_withheld"])
         self.assertNotIn(

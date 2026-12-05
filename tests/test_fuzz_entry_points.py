@@ -65,7 +65,10 @@ SEEDS = {
         "title: Alpha\ntags: [a, b]\nclaims:\n  - id: c1\n    anchor:\n"
         "      path: src/a.py\n      lines: 1-3\n"
     ),
-    "requirements": "fastapi==1.0\nuvicorn[standard]>=0.2 ; python_version>'3'\n-r dev.txt\nhttpx\n",
+    "requirements": (
+        "fastapi==1.0\nuvicorn[standard]>=0.2 ; python_version>'3'\n-r dev.txt\nhttpx\n"
+        "rich==13.0 \\\n    --hash=sha256:00ff \\\n    --hash=sha256:11ee  # pinned\n"
+    ),
     "pyproject": (
         "[project]\nname = 'alpha'\ndependencies = ['a>=1', 'b']\n"
         "[project.optional-dependencies]\nx = ['c']\n"
@@ -84,6 +87,7 @@ SEEDS = {
     "pipeline": (
         "trigger: none\nresources:\n  repositories:\n    - repository: t\n"
         "      name: org/templates\nsteps:\n  - template: build.yml@t\n  - script: pip install a\n"
+        "  - ${{ if eq(1, 1) }}:\n    - script: pip install b\n"
     ),
     "readme": (
         '# T\n[a](docs/a.md#x) ![b](img/b.png "t") [c](https://x.invalid)\n'

@@ -9,6 +9,7 @@ from typing import Any
 from . import DEPENDENCY_SCHEMA_VERSION, capability_sources, coverage_hints
 from .discovery import SNAPSHOT_LIMITS, snapshot
 from .discovery import call as discovery_call
+from .evidence_pages import fence
 from .limits import MAX_OFFSET
 from .reference import Context as ReferenceContext
 
@@ -251,6 +252,14 @@ class Context:
                     e.update(content_excerpt=None, excerpt_truncated=False)
                 else:
                     e["excerpt_truncated"] = bool(e["excerpt_truncated"])
+                    if e["content_excerpt"] is not None:
+                        # The same fence read_evidence uses: this excerpt is the same stored
+                        # untrusted text, and was the one body path left unfenced.
+                        e["content_excerpt"], stripped = fence(
+                            e["path"], e["content_excerpt"]
+                        )
+                        e["content_untrusted"] = True
+                        e["bidi_or_control_chars_stripped"] = stripped
                 e["support_status"] = (
                     "source_declaration"
                     if e["kind"] != "unverified_document"
@@ -295,7 +304,7 @@ class Context:
                 [
                     dict(r)
                     for r in self.db.execute(
-                        "SELECT ecosystem,name,scope,specification,evidence_id FROM dependencies WHERE project_id=? ORDER BY ecosystem,name LIMIT 51",
+                        "SELECT ecosystem,name,scope,specification,evidence_id FROM dependencies WHERE project_id=? ORDER BY ecosystem,name,scope,evidence_id,specification LIMIT 51",
                         (pid,),
                     )
                 ]

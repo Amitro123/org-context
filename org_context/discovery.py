@@ -580,7 +580,7 @@ def call(context: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
                     + joins
                     + "WHERE "
                     + condition
-                    + " AND d.ecosystem=? AND d.name=? ORDER BY p.id,d.scope,e.id LIMIT 51",
+                    + " AND d.ecosystem=? AND d.name=? ORDER BY p.id,d.scope,e.id,d.specification LIMIT 51",
                     params + [group["ecosystem"], group["name"]],
                 )
             ]

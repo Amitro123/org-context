@@ -5,8 +5,8 @@ page_type: blueprint
 summary: Recipe for exposing a local, pre-built index to coding agents as a dependency-free Python MCP server on stdio, with bounded frames, read-only storage and fenced text.
 tags: [mcp, blueprint, stdio, python, read-only]
 related_pages: [components/mcp-server, capabilities/untrusted-text-fencing]
-source_commit: 41807c1a698d3f6d18c6d249cd414ba8b27169be
-generated_at: 2026-12-04T22:39:36Z
+source_commit: 76d00133c1b6a4ef96e8205321a0c30e96e38d7c
+generated_at: 2026-12-05T08:36:08Z
 generator: org-context-wiki@1
 reuse_steps:
   - action: reuse
@@ -67,8 +67,8 @@ claims:
     statement: The index is opened with a mode=ro SQLite URI and PRAGMA query_only.
     anchors:
       - path: org_context/inventory_context.py
-        lines: [53, 59]
-        sha256: 678871a1c0de2dd80d5e5126040c988dfd43b258748ccb99a53daa64e35ffa59
+        lines: [54, 60]
+        sha256: acebd47c806b12424f05c7ded8c967cdf6ff7688ae801ccb676402c6d1d4f892
         snippet_sha256: af713a98b893e432cb2f221b33aa6d0594cd6475a5ae3171ea258c617f02a9d4
   - id: response-cap
     kind: implements
@@ -80,12 +80,12 @@ claims:
         snippet_sha256: 493b8a9c685767e366802b4e8eaa1e34c4678343a3b13eefc42327a63b20db60
   - id: fencing
     kind: invokes
-    statement: Untrusted text is sanitized, has end markers neutralized and is wrapped in a labelled fence before it is returned.
+    statement: fence sanitizes untrusted text, neutralizes fence markers and wraps it in a labelled fence.
     anchors:
       - path: org_context/evidence_pages.py
-        lines: [176, 181]
-        sha256: cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399
-        snippet_sha256: c5bbb070cad1c8f5c01379d71fd127848cb51c563ed0317ff51001828219cf75
+        lines: [71, 75]
+        sha256: b344821c29affecd30286b88c5d3a001dba7e5803f882e2c135bc58880e367d7
+        snippet_sha256: 0a8376fe1fd24f071045cab51fea51d965576151c3ffc3bb433117702d6350e8
   - id: self-test
     kind: implements
     statement: "--self-test prints the exposed tool names and exits without starting the protocol loop."
