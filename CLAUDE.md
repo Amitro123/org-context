@@ -30,13 +30,27 @@ with `encoding="utf-8"` in tests.
   `evidence_kind` enum agree with it.
 - A new parser, or a new input to one, gets a seed in `tests/test_fuzz_entry_points.py`. Before a
   parser PR, run it deep once: `ORG_CONTEXT_FUZZ_ITERATIONS=20000`.
+- Nothing is dropped silently: every declaration a parser sees becomes a stored row or a counted
+  note. Most past fixes were one more input form a hand-written parser lost without a trace, and
+  most of those fixes missed a sibling form. When a parser gains a form, add it to the generator in
+  `tests/test_no_silent_drop.py` rather than only a one-form test; a new parser gets a generator
+  there.
+
+## Investigations
+
+Reports that describe unfixed bugs (an inspector case file, a security finding) stay outside this
+public repository: write them to the session scratchpad, never `docs/`. The fix's PR and changelog
+describe a bug once it is fixed. Before a full fix-history investigation, scope it (`recon <path>`
+or `since <ref>`) unless the whole history is wanted: a full run starts a dozen agents.
 
 ## Measuring
 
 Before trusting a zero (no inconsistencies, no failures, no findings), show the check can fail: run
 it once on a case built to trigger it (a positive control), and make sure the starting state already
 satisfies what the check tests. Record the positive control next to the result in the PR
-description.
+description. A regression test that also passes on the code before the fix proves nothing about
+the fix: say so, or build a fixture that fails there. A control made by breaking the code must
+break the path the test runs (patch the function, not a constant the path may not read).
 
 ## Dependencies and CI
 
@@ -59,4 +73,6 @@ Examples in tests and docs are synthetic (see CONTRIBUTING.md, "Examples and fix
 This repository keeps its own context wiki in `.org-context/`. A SessionStart hook and the git
 pre-commit hook run `org-context wiki fix`; follow `skills/org-context-wiki/SKILL.md` for review
 items, and `wiki audit` after changing a page. Never edit hashes, `log.md`, `index.md` or
-`graph.json` by hand.
+`graph.json` by hand. Run `org-context wiki fix .` and `wiki audit` on the pages it flags before
+`git commit`, not after: the pre-commit hook otherwise rewrites pages mid-commit and leaves review
+items for a second commit.

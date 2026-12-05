@@ -88,6 +88,8 @@ SEEDS = {
         "trigger: none\nresources:\n  repositories:\n    - repository: t\n"
         "      name: org/templates\nsteps:\n  - template: build.yml@t\n  - script: pip install a\n"
         "  - ${{ if eq(1, 1) }}:\n    - script: pip install b\n"
+        "  - task: CmdLine@2\n    inputs:\n      script: pip install c\n"
+        "  - powershell: pip install d\n"
     ),
     "readme": (
         '# T\n[a](docs/a.md#x) ![b](img/b.png "t") [c](https://x.invalid)\n'

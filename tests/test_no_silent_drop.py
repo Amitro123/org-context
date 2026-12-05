@@ -1,0 +1,169 @@
+"""Accounting invariant: every declaration a generator writes is a stored row or a counted note.
+
+Most fixes in this project's history were one more input form that a hand-written parser dropped
+without a trace. A per-form test only covers the forms someone thought of; this one generates
+mixed forms with known ground truth and fails on any declaration that disappears silently.
+Synthetic inputs; seeds are fixed, ORG_CONTEXT_FUZZ_ITERATIONS raises the count.
+"""
+
+import os
+import random
+import unittest
+from collections import Counter
+
+from org_context import cli
+from org_context.ci_installs import ci_install_declarations
+
+ITERATIONS = max(300, int(os.environ.get("ORG_CONTEXT_FUZZ_ITERATIONS", "300")))
+
+
+def _requirement(r, name):
+    """One requirement in a random form pip accepts: (lines, stored) where stored is the
+    expected row, or None when the form is counted in notes instead."""
+    form = r.choice(
+        ["plain", "pin", "extras", "hash", "comment", "directive", "marker", "url"]
+    )
+    if form == "plain":
+        return [name], True
+    if form == "pin":
+        return [f"{name}==1.{r.randint(0, 9)}"], True
+    if form == "extras":
+        return [f"{name}[x]>=2"], True
+    if form == "hash":
+        return [
+            f"{name}==1.0 \\",
+            "    --hash=sha256:00aa \\",
+            "    --hash=sha256:11bb",
+        ], True
+    if form == "comment":
+        return [f"{name}<3  # pinned"], True
+    if form == "directive":
+        return [f"-e ./{name}"], False
+    if form == "marker":
+        return [f"{name}; python_version>'3'"], False
+    return [f"{name} @ https://example.invalid/{name}.whl"], False
+
+
+def _azure_step(r, pkg, ind):
+    form = r.choice(
+        ["script", "bash", "pwsh", "powershell", "task", "block", "quoted", "comment"]
+    )
+    if form == "task":
+        return [
+            f"{ind}- task: CmdLine@2",
+            f"{ind}  inputs:",
+            f"{ind}    script: pip install {pkg}",
+        ]
+    if form == "block":
+        return [f"{ind}- script: |", f"{ind}    echo hi", f"{ind}    pip install {pkg}"]
+    if form == "quoted":
+        return [f'{ind}- script: "pip install {pkg}"']
+    if form == "comment":
+        return [f"{ind}# note", f"{ind}- script: pip install {pkg}  # why"]
+    return [f"{ind}- {form}: pip install {pkg}"]
+
+
+def _azure(r, pkgs):
+    context = r.choice(["steps", "jobs", "stages", "deployment"])
+    lines, ind = {
+        "steps": (["steps:"], ""),
+        "jobs": (["jobs:", "- job: a", "  steps:"], "  "),
+        "stages": (
+            ["stages:", "- stage: s", "  jobs:", "  - job: a", "    steps:"],
+            "    ",
+        ),
+        "deployment": (
+            ["jobs:", "- deployment: d", "  strategy:", "    runOnce:", "      deploy:"]
+            + ["        steps:"],
+            "        ",
+        ),
+    }[context]
+    for pkg in pkgs:
+        step = _azure_step(r, pkg, ind)
+        wrapper = r.choice(
+            [None, "${{ if eq(1, 1) }}", "${{ each x in parameters.l }}", "${{ else }}"]
+        )
+        if wrapper:
+            step = [f"{ind}- {wrapper}:"] + ["  " + line for line in step]
+        lines += step
+    return "\n".join(lines) + "\n"
+
+
+def _github(r, pkgs):
+    lines = ["on: push", "jobs:", "  t:"]
+    if r.random() < 0.5:
+        lines += ["    strategy:", "      matrix:", "        py: ['3.11', '3.12']"]
+    if r.random() < 0.3:
+        lines += ["    container: python:3.12"]
+    lines.append("    steps:")
+    for pkg in pkgs:
+        form = r.choice(["inline", "literal", "folded", "named", "if", "shell"])
+        if form == "inline":
+            lines.append(f"      - run: pip install {pkg}")
+        elif form == "literal":
+            lines += [
+                "      - run: |",
+                "          echo a",
+                f"          pip install {pkg}",
+            ]
+        elif form == "folded":
+            lines += ["      - run: >-", f"          pip install {pkg}"]
+        elif form == "named":
+            lines += ["      - name: deps", f"        run: pip install {pkg}"]
+        elif form == "if":
+            lines += ["      - if: always()", f"        run: pip install {pkg}"]
+        else:
+            lines += [
+                "      - shell: bash",
+                f"        run: python -m pip install {pkg}",
+            ]
+    return "\n".join(lines) + "\n"
+
+
+class NoSilentDropTests(unittest.TestCase):
+    def test_requirements_every_entry_is_a_row_or_a_note(self):
+        for seed in range(ITERATIONS):
+            r = random.Random(seed)
+            text, stored = [], []
+            for i in range(r.randint(1, 8)):
+                if r.random() < 0.2:
+                    text.append(r.choice(["", "# heading", "   "]))
+                lines, kept = _requirement(r, f"pkg{i}")
+                text += lines
+                if kept:
+                    stored.append(f"pkg{i}")
+            rows, notes, _ = cli.parse_with_notes("requirements.txt", "\n".join(text))
+            with self.subTest(seed=seed, text="\n".join(text)):
+                self.assertEqual([row[1] for row in rows], stored)
+                self.assertEqual(len(rows) + sum(notes.values()), self._entries(text))
+
+    @staticmethod
+    def _entries(text):
+        """Requirements written: one per line that starts a requirement (not a continuation)."""
+        return sum(
+            1
+            for line in text
+            if line.strip() and not line.lstrip().startswith(("#", "--hash"))
+        )
+
+    def _check_ci(self, flavor, build):
+        for seed in range(ITERATIONS):
+            r = random.Random(seed)
+            pkgs = [f"pkg{i}" for i in range(r.randint(1, 4))]
+            text = build(r, pkgs)
+            notes = Counter()
+            rows = ci_install_declarations(text, flavor, "ci-install:x", notes)
+            found = {row[1] for row in rows}
+            lost = [p for p in pkgs if p not in found]
+            with self.subTest(seed=seed, text=text):
+                self.assertLessEqual(len(lost), sum(notes.values()), lost)
+
+    def test_azure_every_install_is_a_row_or_a_note(self):
+        self._check_ci("azure", _azure)
+
+    def test_github_every_install_is_a_row_or_a_note(self):
+        self._check_ci("github", _github)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -78,7 +78,7 @@ Code must be tested separately, not inferred from Linux/SDK tests.
 Python dependency-groups and root requirements-*.txt extraction are implemented.
 Workflow `uses:` extraction is lexical: quoted values are read; dynamic or
 unparsed values are counted in coverage, not stored. Install commands in GitHub
-`run:` and Azure `script:`/`bash:`/`pwsh:` steps (`pip`/`pip3`/`python -m pip`,
+`run:` and Azure `script:`/`bash:`/`pwsh:`/`powershell:` steps and `inputs.script` of CmdLine/Bash/PowerShell tasks (`pip`/`pip3`/`python -m pip`,
 `pipx`, `uv pip`, `uv tool`, `npm i`/`install` and `npx`) are read lexically and
 never executed; static packages are found by `find_projects_using` with scope
 `ci-install:<workflow path>`, while variables, URLs, local paths, `-r` files and

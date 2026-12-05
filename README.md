@@ -186,9 +186,10 @@ flowchart LR
   YAML semantics, triggers, permissions or execution status. Quoted values
   are read; dynamic `${{ }}` and unparsed values are counted in coverage, not stored.
 - CI install commands: only the command field of a real step is read: GitHub
-  `jobs.<id>.steps[].run` and Azure `steps[].script` / `bash` / `pwsh`. `env`,
-  `with`, `inputs`, `parameters`, `defaults` and unknown structures are data and
-  never read. The shell text is read lexically, never executed or evaluated, for
+  `jobs.<id>.steps[].run` and Azure `steps[].script` / `bash` / `pwsh` /
+  `powershell`, plus `inputs.script` of a `CmdLine`, `Bash` or `PowerShell` task
+  (the long form of those shortcuts). `env`, `with`, other `inputs`, `parameters`, `defaults` and
+  unknown structures are data and never read. The shell text is read lexically, never executed or evaluated, for
   `pip install`, `pip3 install`, `python -m pip install`, `python3 -m pip install`,
   `py -m pip install` (the Windows launcher, also `py -3.11`; path-qualified
   launchers are not recognised), `pipx install`, `uv pip install`, `uv tool install`, `npm i` / `npm install`

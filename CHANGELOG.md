@@ -148,6 +148,11 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- Azure Pipelines installs in `powershell:` steps and in `inputs.script` of a `CmdLine`,
+  `Bash` or `PowerShell` task are read; both were dropped without a count (other tasks' inputs
+  stay data). Found
+  by a new accounting test (`tests/test_no_silent_drop.py`): generated requirements files and
+  pipelines, where every declaration must become a stored row or a counted note
 - Hash-locked requirements files (`pip-compile --generate-hashes`) are extracted: backslash
   continuations are joined and `--hash` options dropped; every package was skipped as a path
 - `pyproject.toml` with `dynamic = ["dependencies"]` reports a `dynamic dependencies` structure
