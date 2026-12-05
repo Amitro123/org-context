@@ -39,7 +39,7 @@ FIXTURE = {
             ],
         }
     ),
-    "README.md": "x",
+    "README.md": "# Zeta\n\nThe zeta sample project.\n",
     "skills/zeta-skill/SKILL.md": "---\nname: zeta-skill\ndescription: zeta\n---\n",
     ".claude-plugin/plugin.json": json.dumps(
         {"name": "zeta-plugin", "description": "zeta"}
@@ -70,7 +70,7 @@ class CapabilitySourcesTests(unittest.TestCase):
         cls.db_path = base / "inventory.sqlite"
         db = cli.connect(cls.db_path)
         try:
-            cls.result = cli.scan(db, root)
+            cls.result = cli.scan(db, root, readme_summary=True)
         finally:
             db.close()
         cls.context = Context(cls.db_path)

@@ -206,13 +206,32 @@ A file with no `hooks` key is counted in `files_without_hooks`. Skip reasons in 
 `invalid_structure`, `hook_limit`, `file_limit`. Not read: `.claude/settings.local.json`
 (personal) and hooks inline in `plugin.json`. A declared hook is not proof that it is enabled.
 
+### Sixth source: what a project says it is
+
+Most repositories declare no skill, plugin, hook or manifest; find_capabilities had nothing to
+match for them. One capability per project, `role: project`, `capability_id: project-summary`,
+`declaration_source: declared_project_summary`, evidence kind `project_summary`:
+
+- Always: the `description` of a root `pyproject.toml` (`[project]`) or `package.json`, up to 300
+  characters. It is declared metadata, like a plugin's description.
+- Only with `scan --index-readme-summary`: the README's top-level title (`summary`) and up to 600
+  characters of its opening prose (`responsibility`). Headings, badges, images, HTML tags, tables,
+  rules and code blocks are skipped; list items and blockquotes are kept. Default MCP sessions
+  withhold README bodies (`--evidence-pages` opts in), so indexing this opening is the inventory
+  builder's choice: once indexed, every session can read and match it.
+
+It is the author's self-description, the weakest evidence find_capabilities carries: not a declared
+interface and not verified. A declared capability of the same id wins. Coverage
+`coverage.project_summary` reports `readme_opt_in`, the files read, the limits and `skipped`
+(`no_text`, `duplicate_capability_id`).
+
 ## 3. MCP tool: `find_capabilities`
 
 `find_capabilities(query, role?, project_id?, offset?, limit?)`:
 - Deterministic case-insensitive token matching over `capability_id`, `component`, `role`, `summary`, `responsibility`, and entrypoint/reference paths and symbols.
 - Executes within one SQLite read snapshot (`SAVEPOINT`), ordered deterministically by `project_id, capability_id` (`limit` `1..20`, default `20`).
 - Returns `manifest_evidence` (manifest path and SHA256, distinct from referenced `file_sha256`), `git_root_relation` / `git_relative_prefix` (preserving monorepo subdirectory identity), `snapshot`, `out_of_scope`, and explicit no-match coverage limits.
-- Each result has `declaration_source`: `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest`, `declared_extension_manifest` or `declared_hook_config`. Skill rows keep the same shape (`manifest_evidence` points at the SKILL.md path with kind `skill_frontmatter`) and carry `declaration_semantics` stating that the labels are the skill author's untrusted data and that the body was not read. Filter with `role: "skill"` or `role: "agent"`.
+- Each result has `declaration_source`: `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest`, `declared_extension_manifest`, `declared_hook_config` or `declared_project_summary`. Skill rows keep the same shape (`manifest_evidence` points at the SKILL.md path with kind `skill_frontmatter`) and carry `declaration_semantics` stating that the labels are the skill author's untrusted data and that the body was not read. Filter with `role: "skill"` or `role: "agent"`.
 - Legacy SQLite databases without the `capabilities` table still open and return `results: []` with `unknowns: ["Legacy inventory has no capabilities table; rescan required"]`.
 
 ### Where a query matched

@@ -14,7 +14,8 @@
               "capability_manifest",
               "skill_frontmatter",
               "extension_manifest",
-              "hook_config"
+              "hook_config",
+              "project_summary"
             ],
             "type": "string"
           },

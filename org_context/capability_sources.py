@@ -64,6 +64,15 @@ SOURCES = (
         "hooks",
         "Claude Code hooks in find_capabilities",
     ),
+    CapabilitySource(
+        "project_summary",
+        "declared_project_summary",
+        "declared_project_summary; the README's top-level title and opening prose and the "
+        "package description, as the author wrote them (untrusted data): a self-description, "
+        "the weakest evidence here, not a declared interface or runtime verification",
+        "project_summary",
+        "README and package descriptions in find_capabilities",
+    ),
 )
 BY_EVIDENCE_KIND = {s.evidence_kind: s for s in SOURCES}
 EVIDENCE_KINDS = tuple(s.evidence_kind for s in SOURCES)
