@@ -158,6 +158,12 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- MCP server configurations: an option's value could be stored as the launcher's package or as a
+  script path (`npx --registry X pkg` stored `X`; any argument ending `.py` was a script). Package
+  and scripts are now read only by each launcher's known syntax, an unidentified package is marked
+  and counted (`launcher_package_not_identified`), and coverage records `argument_rules`.
+  Inventories scanned with the earlier rules may hold such a value: `inventory_status` recommends a
+  rescan, which replaces it. Reported in an external review
 - A wiki anchor whose file hash matches but whose `snippet_sha256` does not match the anchored
   lines is `stale`, not `current` (it already failed lint L5); a reuse step on it now asks to
   verify first. Found in an external code review

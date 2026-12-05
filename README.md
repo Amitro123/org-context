@@ -248,7 +248,8 @@ flowchart LR
   `.vscode/mcp.json`. Each configured server becomes a `role: mcp-server` capability
   (`declared_mcp_config`) named `mcp.<server>`, with its transport, program, the package a launcher
   such as `npx` or `uvx` runs, script paths (checked for existence, not read) and a URL's host.
-  Other arguments, `env` and `headers` are never stored. Counts and skips are in
+  Package and scripts are read only by each launcher's known syntax; a server whose package it
+  cannot identify is marked so and counted. Other arguments, `env` and `headers` are never stored. Counts and skips are in
   `coverage.mcp_servers`; rescan to gain them (`inventory_status` names `mcp_servers`).
 - What a project says it is: one `role: project` capability, `project-summary`
   (`declared_project_summary`), from the `description` of a root `pyproject.toml` or

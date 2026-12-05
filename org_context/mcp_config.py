@@ -61,15 +61,115 @@ def _program(command):
     return name if re.fullmatch(r"[A-Za-z0-9._+-]{1,64}", name) else None
 
 
+# Argument rules version, recorded in coverage: scans before rules 2 took the first non-option
+# argument as the package and any argument with a script extension as a script, so the value of
+# an option (--registry <url>, --token <x>.py) could be stored. inventory_status asks for a rescan.
+ARGUMENT_RULES = 2
+# Options known to take no value, per launcher or interpreter. Any other option may consume the
+# next argument, so the walk stops there and nothing after it is stored.
+_FLAGS = {
+    "npx": {
+        "-y",
+        "--yes",
+        "-q",
+        "--quiet",
+        "--no",
+        "--no-install",
+        "--ignore-existing",
+    },
+    "uvx": {
+        "-q",
+        "--quiet",
+        "--offline",
+        "--no-cache",
+        "--isolated",
+        "--refresh",
+        "-n",
+    },
+    "bunx": {"-b", "--bun", "--silent"},
+    "pipx": {"-q", "--quiet", "--no-cache", "--system-site-packages"},
+    "python": {"-u", "-B", "-O", "-OO", "-I", "-E", "-s", "-S", "-q"},
+    "node": {"--enable-source-maps", "--no-warnings", "--experimental-strip-types"},
+    "shell": {"-e", "-x", "-u", "-eu", "-ex", "-l"},
+    "uv": {"-q", "--quiet", "--frozen", "--locked", "--isolated", "--no-project"},
+}
+_FLAGS["pnpx"] = _FLAGS["npx"]
+# Options whose value is the package itself.
+_PACKAGE_OPTIONS = {
+    "npx": {"-p", "--package"},
+    "pnpx": {"-p", "--package"},
+    "uvx": {"--from"},
+    "pipx": {"--spec"},
+}
+_INTERPRETERS = {
+    "node": "node",
+    "bun": "node",
+    "tsx": "node",
+    "ts-node": "node",
+    "bash": "shell",
+    "sh": "shell",
+    "zsh": "shell",
+}
+
+
+def _positional(args, flags, value_options=frozenset()):
+    """(first positional argument, value of a package option), walking only known options.
+
+    Returns (None, None) at the first option whose arity is unknown: its value may be the next
+    argument, so neither it nor anything after it is taken.
+    """
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if not arg.startswith("-") or arg == "-":
+            return arg, None
+        name, eq, value = arg.partition("=")
+        if name in value_options:
+            if eq:
+                return None, value
+            return None, (args[i + 1] if i + 1 < len(args) else None)
+        if arg in flags:
+            i += 1
+            continue
+        return None, None
+    return None, None
+
+
 def _package(program, args):
-    """The package a launcher runs: the first argument that is not an option."""
+    """The package a launcher runs, when its syntax identifies it; else None."""
     if program not in LAUNCHERS:
         return None
-    for arg in args:
-        if arg.startswith("-"):
-            continue
-        return arg if _PACKAGE.fullmatch(arg) else None
-    return None
+    if program == "pipx":
+        if not args or args[0] != "run":
+            return None
+        args = args[1:]
+    positional, named = _positional(
+        args, _FLAGS[program], frozenset(_PACKAGE_OPTIONS.get(program, ()))
+    )
+    package = named if named is not None else positional
+    return package if package and _PACKAGE.fullmatch(package) else None
+
+
+def _script(program, command, args):
+    """The script a command runs: the command itself, or an interpreter's script argument."""
+    own = hook_config._scripts(shlex.quote(command))
+    if own:
+        return own[0]
+    if program is None:
+        return None
+    kind = "python" if re.fullmatch(r"python[0-9.]*", program) else None
+    kind = kind or _INTERPRETERS.get(program)
+    if program == "uv" and args[:1] == ["run"]:
+        kind, args = "uv", args[1:]
+    elif program in ("deno", "bun") and args[:1] == ["run"]:
+        kind, args = "node", args[1:]
+    if kind is None:
+        return None
+    positional, _ = _positional(args, _FLAGS[kind])
+    if positional is None:
+        return None
+    found = hook_config._scripts(shlex.quote(positional))
+    return found[0] if found else None
 
 
 def _host(url):
@@ -98,18 +198,21 @@ def _server(name, entry, base, root):
     if isinstance(command, str) and command.strip():
         transport = declared if declared in TRANSPORTS else "stdio"
         program = _program(command)
-        joined = shlex.join([command, *args])
-        scripts = [
-            hook_config._resolve(p, rooted, base, root)
-            for p, rooted in hook_config._scripts(joined)
-        ]
+        script = _script(program, command, args)
+        package = _package(program, args)
         return {
             "name": label,
             "transport": transport,
             "program": program,
-            "package": _package(program, args),
+            "package": package,
             "host": None,
-            "scripts": scripts,
+            "scripts": (
+                [hook_config._resolve(script[0], script[1], base, root)]
+                if script
+                else []
+            ),
+            # A launcher whose package could not be identified from known syntax.
+            "package_not_identified": program in LAUNCHERS and package is None,
         }
     if isinstance(url, str) and url.strip():
         transport = declared if declared in TRANSPORTS else "http"
@@ -120,6 +223,7 @@ def _server(name, entry, base, root):
             "package": None,
             "host": _host(url),
             "scripts": [],
+            "package_not_identified": False,
         }
     return None
 
@@ -194,6 +298,7 @@ def collect(root, taken_ids, is_safe):
     files: list[dict[str, Any]] = []
     skipped = []
     notes: Counter[str] = Counter()
+    unidentified = 0
     without_servers = 0
     for index, (rel, path) in enumerate(candidates):
         try:
@@ -234,6 +339,9 @@ def collect(root, taken_ids, is_safe):
                 facts.append(f"program {server['program']}")
             if server["package"]:
                 facts.append(f"package {server['package']}")
+            if server["package_not_identified"]:
+                facts.append("package not identified from known launcher syntax")
+                unidentified += 1
             if server["host"]:
                 facts.append(f"host {server['host']}")
             decls.append(
@@ -272,6 +380,8 @@ def collect(root, taken_ids, is_safe):
         "indexed": len(decls),
         "files_without_servers": without_servers,
         "servers_not_indexed": dict(sorted(notes.items())),
+        "argument_rules": ARGUMENT_RULES,
+        "launcher_package_not_identified": unidentified,
         "skipped": skipped[:MAX_SKIPPED_LISTED],
         "skipped_count": len(skipped),
     }

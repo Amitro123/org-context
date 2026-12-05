@@ -8,7 +8,7 @@ per project when it was scanned, which features its scan predates, and the wiki'
 import json
 from typing import Any
 
-from . import DEPENDENCY_SCHEMA_VERSION
+from . import DEPENDENCY_SCHEMA_VERSION, mcp_config
 from .discovery import PAGING, SNAPSHOT_LIMITS, paging, snapshot
 
 NAME = "inventory_status"
@@ -68,6 +68,15 @@ def _rescan_reasons(payload):
     for field, affects in FEATURE_FIELDS:
         if field not in payload:
             reasons.append({"missing": field, "affects": affects})
+    mcp = payload.get("mcp_servers")
+    if isinstance(mcp, dict) and mcp.get("argument_rules") != mcp_config.ARGUMENT_RULES:
+        reasons.append(
+            {
+                "missing": f"MCP argument rules {mcp_config.ARGUMENT_RULES}",
+                "affects": "MCP server package and script names; a scan with older rules "
+                "may hold an option's value in their place, and a rescan replaces it",
+            }
+        )
     return reasons
 
 

@@ -221,9 +221,18 @@ JSON, at most 64 KB, 16 files and 64 servers per file). Each entry under `mcpSer
 | `declaration_source` | `declared_mcp_config` |
 
 Stored per server: the transport (`type`, else `stdio` for a `command` and `http` for a `url`), the
-command's program name without its directory, the package a launcher runs (`npx`, `uvx`, `pipx`,
-`bunx`, `pnpx`: the first argument that is not an option), script paths in the arguments (resolved
-as for hooks, never opened) and the host of a URL. Other arguments, `env`, `headers` and URL
+command's program name without its directory, the package a launcher runs (`npx`, `pnpx`, `bunx`,
+`uvx`, `pipx run`) and script paths (resolved as for hooks, never opened), both read only by each
+launcher's known syntax, and the host of a URL. The package is the value of a package option
+(`npx -p`/`--package`, `uvx --from`, `pipx run --spec`) or the first positional argument after
+options known to take no value; the arguments walk stops at any other option, since its value may
+follow, and the server is then marked `package not identified from known launcher syntax` in its
+`responsibility` and counted in `launcher_package_not_identified`. A script path is the command
+itself, or the first positional argument of an interpreter (`python`, `node`, `bun`, `tsx`, `sh`,
+`bash`, `uv run`, `deno run`, `bun run`) after known flags; an argument with a script extension
+elsewhere is not taken as one. `argument_rules` records the rules' version: `inventory_status`
+recommends a rescan for a scan made with older rules, which could store an option's value in place
+of the package or a script. Other arguments, `env`, `headers` and URL
 paths, queries and credentials are never stored. The configuration file is the first entry point,
 with its SHA-256; evidence kind `mcp_config`.
 
