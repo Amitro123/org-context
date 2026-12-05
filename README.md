@@ -96,7 +96,10 @@ word can be told from one whose description says so. Every query token must matc
 full matches fit on one page, `partial_matches` lists up to five capabilities whose declared text
 has some of the tokens (labelled as not matches, with `missing_tokens`), ranked by tokens matched,
 counting `matched_by_initials` (a declared "PR" for "pull request", or the reverse), and
-`uncovered_tokens` names query words no capability in scope contains. Declaring capabilities with a
+`uncovered_tokens` names query words no capability in scope contains. `dependency_matches` lists
+up to five declared packages whose name is a query word or has it as a part (`mcp`, or `telegram`
+in `python-telegram-bot`), each with the `find_projects_using` call that lists the projects: a
+library a project uses is a dependency, not a declared capability. Declaring capabilities with a
 manifest does not index the files it names: the card keeps
 `coverage.not_indexed_path_patterns_suggested` whenever workflow evidence exists
 (with `capability_declarations_indexed` and a note when declarations exist).
