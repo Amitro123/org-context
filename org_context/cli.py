@@ -18,6 +18,7 @@ from . import (
     GRAPH_SCHEMA_VERSION,
     extension_manifest,
     hook_config,
+    project_summary,
     readme_refs,
     safe_io,
     skill_frontmatter,
@@ -32,6 +33,7 @@ from .ci_installs import NPM_NAME, SPEC, ci_install_declarations, normalize
 from .coverage_hints import nested_package_roots, path_mentions
 from .discovery import dependency_where
 from .limits import MAX_CONTENT_BYTES as MAX_BYTES
+from .validation import validate_relpath
 from .workflow_refs import pipeline_metadata
 
 ALLOWED = (
@@ -507,7 +509,67 @@ def _plugin_capabilities(root, pid, pending, caps):
     }
 
 
-def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
+def _marketplace_plugins(root, pid, sources, seen, records, checked, skipped):
+    """plugin.json files a root marketplace.json points at with a relative ``source``.
+
+    A marketplace can ship its plugin from any folder ("./plugin"), not only plugins/<name>/;
+    without this the plugin was listed by name and never indexed. Paths outside the root, links
+    and unreadable files are skipped with a reason, never failing the scan.
+    """
+    pending = []
+    for source in dict.fromkeys(sources):
+        rel = source.strip()
+        rel = rel[2:] if rel.startswith("./") else rel
+        rel = (rel.rstrip("/") + "/" if rel not in ("", ".") else "") + (
+            ".claude-plugin/plugin.json"
+        )
+        if rel in seen:
+            continue
+        seen.add(rel)
+        if not source.startswith("./"):
+            skipped.append({"path": rel, "reason": "marketplace_source_not_local"})
+            continue
+        try:
+            validate_relpath(rel, "marketplace plugin source", ValueError)
+            raw = safe_io.read_bytes(root, rel, MAX_BYTES)
+            if len(raw) > MAX_BYTES:
+                raise ValueError("size_limit")
+            doc = json.loads(raw.decode("utf-8"))
+            if not isinstance(doc, dict):
+                raise TypeError("not_an_object")
+        except safe_io.UnsafePath as exc:
+            if exc.reason in ("symlink", "changed"):
+                skipped.append({"path": rel, "reason": "symlink"})
+            continue
+        except (OSError, ValueError, TypeError, RecursionError):
+            skipped.append({"path": rel, "reason": "marketplace_source_unreadable"})
+            continue
+        sha = hashlib.sha256(raw).hexdigest()
+        eid = digest(pid + ":" + rel + ":" + sha)
+        summary = {
+            k: doc[k][:MAX_MANIFEST_TEXT]
+            for k in ("name", "version", "description")
+            if isinstance(doc.get(k), str)
+        }
+        records.append(
+            (
+                eid,
+                pid,
+                rel,
+                sha,
+                "plugin_manifest",
+                "structured_parser",
+                json.dumps(summary, ensure_ascii=False),
+            )
+        )
+        checked.append(rel)
+        pending.append((rel, doc, eid, sha))
+    return pending
+
+
+def scan(
+    db: sqlite3.Connection, supplied: str | Path, *, readme_summary: bool = False
+) -> dict[str, Any]:
     path = Path(supplied).expanduser()
     if path.is_symlink():
         raise ValueError("Root symlinks are not accepted")
@@ -528,6 +590,8 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
     declared_names: list[dict[str, str]] = []
     workflow_mentions: dict[str, Any] = {}
     readme: tuple[str, str] | None = None
+    description: tuple[str, str] | None = None
+    marketplace_sources: list[str] = []
     found = {root / n for n in ALLOWED}
     for pattern in PATTERNS:
         found.update(root.glob(pattern))
@@ -606,6 +670,10 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             provided = declared_package_name(name, text)
             if provided:
                 declared_names.append(provided)
+            if description is None and name in ("pyproject.toml", "package.json"):
+                said = project_summary.package_description(name, text)
+                if said:
+                    description = (name, said)
             sha = hashlib.sha256(raw).hexdigest()
             eid = digest(pid + ":" + name + ":" + sha)
             content = None
@@ -637,6 +705,12 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
                         if isinstance(x, dict) and isinstance(x.get("name"), str)
                     ]
                     summary["plugin_names"] = all_names[:MAX_PLUGIN_NAMES]
+                    if name == ".claude-plugin/marketplace.json":
+                        marketplace_sources.extend(
+                            x["source"]
+                            for x in doc["plugins"][:MAX_PLUGIN_NAMES]
+                            if isinstance(x, dict) and isinstance(x.get("source"), str)
+                        )
                     if len(all_names) > MAX_PLUGIN_NAMES:
                         omitted.append(
                             {
@@ -715,6 +789,11 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
             for reason, count in sorted(notes.items())
         )
         structures.extend({"path": name, **item} for item in parsed_structures)
+    plugin_pending.extend(
+        _marketplace_plugins(
+            root, pid, marketplace_sources, set(checked), records, checked, skipped
+        )
+    )
     plugin_coverage = _plugin_capabilities(root, pid, plugin_pending, caps)
     ext_decls, extension_coverage = extension_manifest.collect(
         root, {c[3] for c in caps}, safe
@@ -873,6 +952,58 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
                 eid,
             )
         )
+    # README text is withheld from default MCP sessions; its opening becomes searchable only
+    # when whoever builds the inventory opts in. The package description is declared metadata.
+    summary_decl, summary_coverage = project_summary.declaration(
+        readme if readme_summary else None,
+        description,
+        {c[3] for c in caps},
+        readme_opt_in=readme_summary,
+    )
+    if summary_decl:
+        shas = [
+            hashlib.sha256(budget["reads"][p]).hexdigest()
+            for p in summary_decl["paths"]
+        ]
+        eid = digest(pid + ":" + project_summary.EVIDENCE_KIND + ":" + ":".join(shas))
+        records.append(
+            (
+                eid,
+                pid,
+                summary_decl["paths"][0],
+                shas[0],
+                project_summary.EVIDENCE_KIND,
+                project_summary.EVIDENCE_METHOD,
+                None,
+            )
+        )
+        payload = {
+            "source": project_summary.DECLARATION_SOURCE,
+            "entrypoints": [
+                {
+                    "path": p,
+                    "path_status": "observed_local_file",
+                    "file_sha256": s,
+                    "symbol": None,
+                    "symbol_status": None,
+                }
+                for p, s in zip(summary_decl["paths"], shas, strict=True)
+            ],
+            "references": [],
+            "out_of_scope": [],
+        }
+        caps.append(
+            (
+                pid,
+                summary_decl["component"],
+                summary_decl["role"],
+                summary_decl["capability_id"],
+                summary_decl["summary"],
+                summary_decl["responsibility"],
+                json.dumps(payload, ensure_ascii=True),
+                eid,
+            )
+        )
     declaration_count = len(deps)
     evidence_paths = {row[0]: row[2] for row in records}
     for declaration, count in Counter(deps).items():
@@ -908,6 +1039,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         "plugin_manifests": plugin_coverage,
         "browser_extensions": extension_coverage,
         "hooks": hook_coverage,
+        "project_summary": summary_coverage,
         "readme_path_references": {
             "readme": readme[0] if readme else None,
             **readme_refs.missing(root, readme[1] if readme else "", safe),
@@ -1133,6 +1265,13 @@ def main(argv=None):
     sub = p.add_subparsers(dest="command", required=True)
     s = sub.add_parser("scan")
     s.add_argument("paths", nargs="+")
+    s.add_argument(
+        "--index-readme-summary",
+        action="store_true",
+        help="Also index each README's top-level title and opening prose (up to 600 characters) "
+        "for find_capabilities; that text is then visible to every MCP session, not only with "
+        "--evidence-pages",
+    )
     sub.add_parser("list")
     s = sub.add_parser("show")
     s.add_argument("project")
@@ -1233,7 +1372,10 @@ def main(argv=None):
                 if not resolved.is_dir():
                     raise ValueError("Root must be a directory")
             db = connect(args.db)
-            result = [scan(db, x) for x in args.paths]
+            result = [
+                scan(db, x, readme_summary=args.index_readme_summary)
+                for x in args.paths
+            ]
         elif args.command == "list":
             db = connect_readonly(args.db)
             result = [

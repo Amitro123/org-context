@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- What a project says it is, as a capability (additive): one `role: project`, `project-summary`
+  capability (`declared_project_summary`, evidence kind `project_summary`, coverage
+  `project_summary`) from the root `pyproject.toml` or `package.json` description, plus the README's
+  top-level title and opening prose with the new opt-in `scan --index-readme-summary` (README bodies
+  stay withheld from default sessions otherwise). Found in a value test where a Telegram bot, a
+  LinkedIn post generator and a PDF pipeline had no capability to match
+- Marketplace plugins (additive): a plugin that a root `marketplace.json` lists with a relative
+  `source` such as `"./plugin"` is indexed from `<source>/.claude-plugin/plugin.json`; it was listed
+  by name only. Skip reasons `marketplace_source_not_local` and `marketplace_source_unreadable`
 - Claude Code hooks as capabilities (additive): `.claude/settings.json`, `hooks/hooks.json` and
   `plugins/*/hooks/hooks.json` hooks become `role: hook`, `declared_hook_config` capabilities with
   event, matcher, type and script paths (checked for existence, not read); the rest of each command

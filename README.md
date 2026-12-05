@@ -129,7 +129,7 @@ frontmatter (`name`, `description`, `when_to_use` only), plugin manifests and br
 extension manifests; see
 [capability manifest](docs/CAPABILITY_MANIFEST.md); each result's `declaration_source` is
 `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest` or
-`declared_extension_manifest` or `declared_hook_config`), and `get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
+`declared_extension_manifest`, `declared_hook_config` or `declared_project_summary`), and `get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
 default 50); follow `next_offset` while `has_more` is true.
 The latter returns `not_available` for a real scanned project without a linked
 blueprint; it does not invent one. With `--wiki`, it returns the project's wiki
@@ -240,6 +240,18 @@ flowchart LR
   The rest of each command is never stored, so an inline value cannot leak into the inventory.
   `.claude/settings.local.json` is personal and not read. Skips are in `coverage.hooks`. Rescan to
   gain them (`inventory_status` names `hooks`).
+- What a project says it is: one `role: project` capability, `project-summary`
+  (`declared_project_summary`), from the `description` of a root `pyproject.toml` or
+  `package.json`, so a repository with no skill, plugin or hook can still be found. README text
+  (top-level title and up to 600 characters of opening prose; badges, images, HTML, tables and code
+  skipped) is added only with `scan --index-readme-summary`: default MCP sessions withhold README
+  bodies, and this opt-in makes that opening visible to every session. The weakest evidence here,
+  the author's self-description. Coverage `coverage.project_summary` (`readme_opt_in`); rescan to
+  gain it (`inventory_status` names `project_summary`).
+- Marketplace plugins: a plugin a root `.claude-plugin/marketplace.json` lists with a relative
+  `source` (`"./plugin"`) is read from `<source>/.claude-plugin/plugin.json` and indexed like any
+  plugin. A `source` outside the root (`../x`) is skipped as `marketplace_source_not_local`, one
+  that cannot be parsed as `marketplace_source_unreadable`; a missing one is not listed.
 - Browser extension manifests: a `manifest.json` (`manifest.json` to `*/*/*/manifest.json`;
   hidden and dependency directories excluded) with `manifest_version` 2 or 3, a `name` and a
   `description` becomes a `role: browser-extension` capability

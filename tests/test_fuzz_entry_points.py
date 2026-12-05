@@ -24,6 +24,7 @@ from org_context import (
     cli,
     extension_manifest,
     hook_config,
+    project_summary,
     readme_refs,
     skill_frontmatter,
     wiki_yaml,
@@ -89,6 +90,19 @@ SEEDS = {
         "```sh\ncd demo && python run.py\nnode ./tool.mjs; bash x.sh\ncd ..\n```\n"
         "Run `python3 go.py` and `py -3 w.py`.\n"
     ),
+    "readme_summary": (
+        "---\ntitle: t\n---\n# 🤖 Sample Tool\n[![b](https://x.invalid/b.svg)](https://x.invalid)\n"
+        "<p align=center><img src=a.png></p>\n> A *sample* tool that reads [PDF](d.md) files.\n\n"
+        "## Features\n- **Fast** parsing\n| a | b |\n```py\nprint(1)\n```\nSetext\n===\n"
+    ),
+    "pyproject_description": (
+        '[project]\nname = "sample"\ndescription = "A sample tool for PDF files"\n'
+    ),
+    "package_description": {
+        "name": "sample",
+        "description": "A sample tool",
+        "version": "1.0.0",
+    },
     "hooks": {
         "permissions": {"allow": ["Bash(ls)"]},
         "hooks": {
@@ -285,6 +299,31 @@ class EntryPointFuzzTests(unittest.TestCase):
                 self.assertNotIn("#", path, where)
 
         self.run_target("readme", readme_refs.references, (), check)
+
+    def test_project_summary(self):
+        def check(out, where):
+            title, prose = out
+            self.assertTrue(clean(title) and clean(prose), where)
+            self.assertLessEqual(len(title), project_summary.MAX_TITLE, where)
+            self.assertLessEqual(len(prose), project_summary.MAX_PROSE, where)
+
+        self.run_target("readme_summary", project_summary.from_readme, (), check)
+
+    def test_package_description(self):
+        def check(out, where):
+            self.assertTrue(clean(out), where)
+            self.assertLessEqual(len(out), project_summary.MAX_DESCRIPTION, where)
+
+        for seed, name in (
+            ("pyproject_description", "pyproject.toml"),
+            ("package_description", "package.json"),
+        ):
+            self.run_target(
+                seed,
+                lambda t, n=name: project_summary.package_description(n, t),
+                (ValueError, RecursionError),
+                check,
+            )
 
     def test_hook_config(self):
         def check(out, where):
