@@ -651,6 +651,13 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             # The loop never stopped early here, so total counts every match. Same SAVEPOINT as
             # the result set; the explainer's own snapshot nests inside it.
             empty = _explain_empty(context, scope, role, pid, total, offset)
+        # Hints only when every capability in scope was examined: the loop ran to the end (it
+        # breaks one match past the page), on the first page. total == limit qualifies.
+        whole_scope_seen = completed and offset == 0
+        # Read in the same snapshot as the results, so one response never mixes two scans.
+        dependencies = (
+            _dependency_matches(context, tokens, pid) if whole_scope_seen else {}
+        )
     return {
         **base_meta,
         "results": page,
@@ -673,14 +680,8 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             else {}
         ),
         **({"empty_result": empty} if empty else {}),
-        **_near_misses(
-            tokens, covered, partial, completed and offset == 0 and total < limit
-        ),
-        **(
-            _dependency_matches(context, tokens, pid)
-            if completed and offset == 0 and total < limit
-            else {}
-        ),
+        **_near_misses(tokens, covered, partial, whole_scope_seen),
+        **dependencies,
     }
 
 

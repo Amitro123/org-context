@@ -203,7 +203,9 @@ Scan and lint compare each anchor with the working tree:
 - `current`: the file hash matches. If the file changed but `snippet_sha256` still matches the
   anchored lines, at the same place or after they moved, the claim stays current and the
   consumer is given the located lines.
-- `stale`: the anchored content changed. The claim is a lead to re-check, not a fact.
+- `stale`: the anchored content changed, or the seal disagrees with itself (the file hash matches
+  but `snippet_sha256` does not match the anchored lines; lint L5). The claim is a lead to
+  re-check, not a fact.
 - `missing`: the file is gone or is now a symlink.
 - `unchecked`: the file is over the hashing size or budget limits.
 

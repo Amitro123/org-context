@@ -763,6 +763,9 @@ def _anchor_state(page, claim, anchor, hasher, issues):
                     + " snippet_sha256 does not match the anchored lines; run 'org-context wiki fix' to reseal",
                 )
             )
+            # The two hashes disagree, so the seal proves nothing about these lines: a lead to
+            # re-check, never current (a current claim's reuse step skips verification).
+            return {**state, "freshness": "stale"}
         return {**state, "freshness": "current"}
     found = (
         locate(hasher.lines(anchor["path"]), lines[0], lines[1] - lines[0] + 1, snippet)

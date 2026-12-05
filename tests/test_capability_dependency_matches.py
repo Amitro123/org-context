@@ -8,8 +8,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from org_context import cli
+from org_context import capabilities, cli
 from org_context.capabilities import MAX_DEPENDENCY_MATCHES, find_capabilities
 from org_context.inventory_context import Context
 
@@ -83,6 +84,48 @@ class DependencyMatchTests(unittest.TestCase):
         call = self.find("mcp")["dependency_matches"][-1]["next_call"]
         found = self.context.call(call["tool"], call["arguments"])["results"]
         self.assertEqual([r["project_name"] for r in found], ["server"])
+
+
+class ReviewFindingTests(unittest.TestCase):
+    """A capability and a dependency share the word mcp. Synthetic."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name) / "srv"
+        root.mkdir()
+        (root / "pyproject.toml").write_text(
+            '[project]\nname = "srv"\ndescription = "MCP helper"\ndependencies = ["mcp"]\n',
+            encoding="utf-8",
+        )
+        db_path = Path(tmp.name) / "inv.sqlite"
+        db = cli.connect(db_path)
+        try:
+            cli.scan(db, root)
+        finally:
+            db.close()
+        self.context = Context(db_path)
+        self.addCleanup(self.context.close)
+
+    def test_hints_when_the_matches_exactly_fill_the_page(self):
+        out = find_capabilities(self.context, {"query": "mcp", "limit": 1})
+        self.assertEqual((len(out["results"]), out["has_more"]), (1, False))
+        self.assertEqual([d["name"] for d in out["dependency_matches"]], ["mcp"])
+        past = find_capabilities(self.context, {"query": "mcp", "offset": 1})
+        self.assertNotIn("dependency_matches", past)
+
+    def test_dependency_matches_are_read_in_the_results_snapshot(self):
+        seen = []
+        real = capabilities._dependency_matches
+
+        def spy(context, tokens, pid):
+            seen.append(context.db.in_transaction)
+            return real(context, tokens, pid)
+
+        with mock.patch.object(capabilities, "_dependency_matches", spy):
+            out = find_capabilities(self.context, {"query": "mcp"})
+        self.assertEqual(seen, [True])
+        self.assertIn("dependency_matches", out)
 
 
 if __name__ == "__main__":
