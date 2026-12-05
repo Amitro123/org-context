@@ -247,6 +247,7 @@ class FindCapabilitiesTests(Inventory):
                 "hook_config": 0,
                 "mcp_config": 0,
                 "project_summary": 0,
+                "workflow": 0,
             },
         )
         self.assertEqual(empty["sources_in_scope"]["roles_declared"], ["service"])
@@ -282,6 +283,7 @@ class FindCapabilitiesTests(Inventory):
                 "hook_config": 0,
                 "mcp_config": 0,
                 "project_summary": 0,
+                "workflow": 0,
             },
         )
 

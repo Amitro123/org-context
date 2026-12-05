@@ -83,6 +83,17 @@ SOURCES = (
         "project_summary",
         "README and package descriptions in find_capabilities",
     ),
+    CapabilitySource(
+        "workflow",
+        "declared_ci_workflow",
+        "declared_ci_workflow; name, trigger events, job ids and names, step names, actions, "
+        "tasks, container images, the program each command starts and local paths it names, "
+        "read lexically from a CI workflow or pipeline (untrusted data); values, arguments, env, "
+        "with, inputs and if expressions were not stored and nothing was run; not proof a job "
+        "runs, passes or is enabled",
+        "ci_workflows",
+        "CI workflows and pipelines in find_capabilities",
+    ),
 )
 BY_EVIDENCE_KIND = {s.evidence_kind: s for s in SOURCES}
 EVIDENCE_KINDS = tuple(s.evidence_kind for s in SOURCES)

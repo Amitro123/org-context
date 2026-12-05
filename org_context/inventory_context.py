@@ -18,7 +18,11 @@ EVIDENCE_KINDS = (
     "workflow",
     "plugin_manifest",
     "unverified_document",
-    *(k for k in capability_sources.EVIDENCE_KINDS if k != "plugin_manifest"),
+    *(
+        k
+        for k in capability_sources.EVIDENCE_KINDS
+        if k not in ("plugin_manifest", "workflow")
+    ),
 )
 # project_card/get_reference_blueprint accept scanned (64-hex) and synthetic reference ids.
 CARD_PROJECT_ID_PATTERN = r"[A-Za-z0-9_-]{1,128}"

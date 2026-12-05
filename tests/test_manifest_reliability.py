@@ -209,7 +209,8 @@ class SharedReadTests(
         self.fixture()
         opens = self.count_opens()
         res = cli.scan(self.db, self.repo)
-        self.assertEqual(res["capability_count"], 1)
+        # The manifest's capability, plus one declared_ci_workflow per pipeline in NAMES.
+        self.assertEqual(res["capability_count"], 3)
         for name in self.NAMES:
             self.assertEqual(opens[name], 1, name)
 

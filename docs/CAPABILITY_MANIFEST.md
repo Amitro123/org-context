@@ -266,13 +266,38 @@ interface and not verified. A declared capability of the same id wins. Coverage
 `coverage.project_summary` reports `readme_opt_in`, the files read (`package_names_from` for names), the limits and `skipped`
 (`no_text`, `duplicate_capability_id`).
 
+### Seventh source: CI workflows and pipelines
+
+A security scan or an evaluation gate often exists only in CI. One capability per GitHub Actions
+workflow (`.github/workflows/*.yml`) or Azure pipeline (`azure-pipelines*.yml`) at the scanned
+root, `role: ci-workflow`, `component: ci`, `capability_id: ci.<file name>`,
+`declaration_source: declared_ci_workflow`, on the existing `workflow` evidence row.
+
+`summary` is the workflow's `name:` (else the file name). `responsibility` lists, bounded: trigger
+events (`on:`; Azure `trigger`, `pr`, `schedules`), job ids and names (Azure stage, job and
+deployment names and `displayName`), step names (`name:`, `displayName:`), actions (`uses:
+owner/repo`, without the ref), Azure tasks (`Name@N`), container images (`container:`, `services`
+images, `docker://`, Azure `resources.containers` images, and the image of `docker run`/`docker
+pull` read after known flags only), the program each command line starts, and local paths it
+names that exist in the repository (also in `references`). A program is the first word of a
+command, only when it is a plain name: a command starting with an assignment (`TOKEN=x tool`), a
+variable or an expression is skipped whole, and shell builtins are left out. For `npx`, `uvx`,
+`bunx`, `pnpx` and `pipx run` the package is added when the launcher's known syntax identifies it,
+else counted in `program_target_not_identified`.
+
+Never stored: command arguments (except those images, packages and existing paths), `env`,
+`with`, `inputs` and `if` values, secrets, URLs. Nothing is run. GitHub runs only the repository
+root's `.github/workflows`: when the scanned root is a subdirectory, its GitHub workflows say so in
+`responsibility` and carry `active_on_github: false`. Coverage `coverage.ci_workflows`: `indexed`,
+`limits`, `truncated` (per file and field), `program_target_not_identified`, `extraction_rules`.
+
 ## 3. MCP tool: `find_capabilities`
 
 `find_capabilities(query, role?, project_id?, offset?, limit?)`:
 - Deterministic case-insensitive token matching over `capability_id`, `component`, `role`, `summary`, `responsibility`, and entrypoint/reference paths and symbols.
 - Executes within one SQLite read snapshot (`SAVEPOINT`), ordered deterministically by `project_id, capability_id` (`limit` `1..20`, default `20`).
 - Returns `manifest_evidence` (manifest path and SHA256, distinct from referenced `file_sha256`), `git_root_relation` / `git_relative_prefix` (preserving monorepo subdirectory identity), `snapshot`, `out_of_scope`, and explicit no-match coverage limits.
-- Each result has `declaration_source`: `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest`, `declared_extension_manifest`, `declared_hook_config`, `declared_mcp_config` or `declared_project_summary`. Skill rows keep the same shape (`manifest_evidence` points at the SKILL.md path with kind `skill_frontmatter`) and carry `declaration_semantics` stating that the labels are the skill author's untrusted data and that the body was not read. Filter with `role: "skill"` or `role: "agent"`.
+- Each result has `declaration_source`: `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest`, `declared_extension_manifest`, `declared_hook_config`, `declared_mcp_config`, `declared_project_summary` or `declared_ci_workflow`. Skill rows keep the same shape (`manifest_evidence` points at the SKILL.md path with kind `skill_frontmatter`) and carry `declaration_semantics` stating that the labels are the skill author's untrusted data and that the body was not read. Filter with `role: "skill"` or `role: "agent"`.
 - Legacy SQLite databases without the `capabilities` table still open and return `results: []` with `unknowns: ["Legacy inventory has no capabilities table; rescan required"]`.
 
 ### Where a query matched
