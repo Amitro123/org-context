@@ -1,8 +1,9 @@
 """Bounded lexical extraction of package installs named in CI step shell text.
 
 Nothing is executed or evaluated: the text of GitHub Actions `run:` values and Azure
-Pipelines `script:`/`bash:`/`pwsh:` values is read line by line, and only static package
-names from a fixed set of install commands are returned. Everything else is ignored or
+Pipelines `script:`/`bash:`/`pwsh:`/`powershell:` values (and `inputs.script` of a CmdLine,
+Bash or PowerShell task) is read line by line, and only static package names from a fixed set
+of install commands are returned. Everything else is ignored or
 counted by reason; no text from the file is ever recorded in the counts.
 """
 
@@ -31,7 +32,7 @@ def normalize(name):
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-_KEYS = {"github": ("run",), "azure": ("script", "bash", "pwsh")}
+_KEYS = {"github": ("run",), "azure": ("script", "bash", "pwsh", "powershell")}
 _COMMAND_WORD = re.compile(r"\b(?:pip3?|pipx|uv|npm|npx)\b")
 _ENV_ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 _SHELL_COMMENT = re.compile(r"\s#.*$")
@@ -206,12 +207,26 @@ def _parse_line(line):
     return dashes, key, col, m[4], rest
 
 
-def _is_step_field(tokens, flavor):
+_SHELL_TASK = re.compile(r"(?:CmdLine|Bash|PowerShell)@\d+", re.IGNORECASE)
+
+
+def _is_step_field(tokens, flavor, shell_task=False):
     """True when the key at the end of `tokens` is a command field of a step mapping.
 
-    Only `jobs.<id>.steps[].run` (GitHub) and `steps[].script|bash|pwsh` below the known pipeline
-    ancestors (Azure) count. env, with, parameters and every unknown structure are data.
+    Only `jobs.<id>.steps[].run` (GitHub), and `steps[].script|bash|pwsh|powershell` or
+    `steps[].inputs.script` of a CmdLine, Bash or PowerShell task below the known pipeline
+    ancestors (Azure), count. env, with, parameters and every unknown structure are data.
     """
+    if (
+        flavor == "azure"
+        and shell_task
+        and len(tokens) >= 4
+        and tokens[-4:] == ["K:steps", "I", "K:inputs", "K:script"]
+    ):
+        # `- task: CmdLine@2` / `Bash@3` / `PowerShell@2` with `inputs: script:` is the long
+        # form of the script/bash/powershell shortcuts; reading only the shortcuts dropped it.
+        # Any other task's inputs stay data.
+        tokens = tokens[:-2] + ["K:script"]
     if len(tokens) < 3 or tokens[-2] != "I" or tokens[-3] != "K:steps":
         return False
     field = tokens[-1][2:]
@@ -340,6 +355,9 @@ def _script_bodies(text, flavor, notes):
     stack: list[
         Any
     ] = []  # (column, token): 'I' for a sequence item, 'K:<key>' for a mapping key
+    shell_item = (
+        None  # the step item whose `task:` is a shell task, read before its inputs
+    )
     i = 0
     while i < len(lines):
         line = lines[i]
@@ -375,8 +393,12 @@ def _script_bodies(text, flavor, notes):
             stack.pop()
         tokens = [t for _, t in stack] + ["K:" + key]
         stack.append((kcol, "K:" + key))
-        target = _is_step_field(tokens, flavor)
         scalar = _without_properties(_scalar(value or ""))
+        if tokens[-3:] == ["K:steps", "I", "K:task"] and _SHELL_TASK.fullmatch(scalar):
+            shell_item = stack[-2]
+        target = _is_step_field(
+            tokens, flavor, len(stack) >= 3 and stack[-3] is shell_item
+        )
         if _BLOCK_SCALAR.fullmatch(scalar):
             body, i = _consume_block(lines, i, kcol)
             if target:

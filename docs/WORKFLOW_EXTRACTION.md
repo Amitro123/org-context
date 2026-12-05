@@ -23,14 +23,16 @@ evaluation, template expansion, execution status, deployment state, or approval.
 ## CI install commands (`ci-install:<path>` dependencies)
 
 `org_context/ci_installs.py` reads the shell text of GitHub Actions `run:` values
-and Azure Pipelines `script:`, `bash:` and `pwsh:` values in the files above.
+and Azure Pipelines `script:`, `bash:`, `pwsh:` and `powershell:` values (and
+`inputs.script` of a CmdLine, Bash or PowerShell task) in the files above.
 Nothing is executed, and shell or YAML is never evaluated (no variable
 expansion, conditions or matrix).
 
 - **Locating shell text:** only the command field of a real step counts:
-  `jobs.<id>.steps[].run` for GitHub, and `steps[].script` / `bash` / `pwsh` below
+  `jobs.<id>.steps[].run` for GitHub, and `steps[].script` / `bash` / `pwsh` /
+  `powershell` or `steps[].inputs.script` of a `CmdLine`, `Bash` or `PowerShell` task below
   the known pipeline ancestors (`stages`, `jobs`, `strategy`, `deploy`, ...) for
-  Azure. `env`, `with`, `inputs`, `parameters`, `variables`, `defaults` and any
+  Azure. `env`, `with`, other `inputs`, `parameters`, `variables`, `defaults` and any
   other structure are data and never read; unknown structures do not inherit a
   step context. An inline value is one shell line (one level of quotes removed;
   an unclosed quote is `ci_install_unsupported`); a plain multi-line value is
