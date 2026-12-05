@@ -12,10 +12,10 @@
     },
     {
       "lines": [
-        176,
-        181
+        71,
+        75
       ],
-      "sha256": "cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399",
+      "sha256": "b344821c29affecd30286b88c5d3a001dba7e5803f882e2c135bc58880e367d7",
       "source": "claim:blueprints/read-only-stdio-mcp-server#fencing",
       "target": "file:org_context/evidence_pages.py",
       "type": "ANCHORED_IN"
@@ -83,9 +83,9 @@
     {
       "lines": [
         48,
-        50
+        52
       ],
-      "sha256": "cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399",
+      "sha256": "b344821c29affecd30286b88c5d3a001dba7e5803f882e2c135bc58880e367d7",
       "source": "claim:capabilities/untrusted-text-fencing#escape-end-marker",
       "target": "file:org_context/evidence_pages.py",
       "type": "ANCHORED_IN"
@@ -102,10 +102,10 @@
     },
     {
       "lines": [
-        176,
-        181
+        204,
+        204
       ],
-      "sha256": "cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399",
+      "sha256": "b344821c29affecd30286b88c5d3a001dba7e5803f882e2c135bc58880e367d7",
       "source": "claim:capabilities/untrusted-text-fencing#fenced-evidence",
       "target": "file:org_context/evidence_pages.py",
       "type": "ANCHORED_IN"
@@ -326,7 +326,7 @@
     {
       "id": "claim:blueprints/read-only-stdio-mcp-server#fencing",
       "kind": "invokes",
-      "statement": "Untrusted text is sanitized, has end markers neutralized and is wrapped in a labelled fence before it is returned.",
+      "statement": "fence sanitizes untrusted text, neutralizes fence markers and wraps it in a labelled fence.",
       "type": "Claim"
     },
     {
@@ -368,7 +368,7 @@
     {
       "id": "claim:capabilities/untrusted-text-fencing#escape-end-marker",
       "kind": "implements",
-      "statement": "_neutralize_markers rewrites any end marker inside the text, so content cannot close the fence early.",
+      "statement": "_neutralize_markers rewrites any begin or end marker inside the text, so content cannot open or close a fence.",
       "type": "Claim"
     },
     {
@@ -380,7 +380,7 @@
     {
       "id": "claim:capabilities/untrusted-text-fencing#fenced-evidence",
       "kind": "invokes",
-      "statement": "read_evidence sanitizes and neutralizes each page of stored evidence and labels the fence with the source path and offset.",
+      "statement": "read_evidence passes each page of stored evidence to fence, labelled with the source path and offset.",
       "type": "Claim"
     },
     {
@@ -452,7 +452,7 @@
       "type": "File"
     },
     {
-      "content_sha256": "f6c64b975df8a4f8962104f581927f095878b1202199e56443656af601ee6eab",
+      "content_sha256": "cde754e059a0d2887abfc1b5227692974839f4b02eda6fae4a6f5a3c760d0002",
       "id": "page:blueprints/read-only-stdio-mcp-server",
       "page_type": "blueprint",
       "summary": "Recipe for exposing a local, pre-built index to coding agents as a dependency-free Python MCP server on stdio, with bounded frames, read-only storage and fenced text.",
@@ -467,7 +467,7 @@
       "type": "Page"
     },
     {
-      "content_sha256": "47e0f5340ef20824ad183bf5bd3714fc72004dc409789b3a44c584185fad95d2",
+      "content_sha256": "f3b87ba4862e3906efb19bbe03272efa9b5f95dcfc7d01bc5e45c0455cf228f1",
       "id": "page:capabilities/untrusted-text-fencing",
       "page_type": "capability",
       "summary": "Repository and agent-written text returned by MCP tools is wrapped in fence markers, stripped of bidi and zero-width characters, and cannot close its own fence.",
