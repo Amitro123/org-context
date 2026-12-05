@@ -206,6 +206,34 @@ A file with no `hooks` key is counted in `files_without_hooks`. Skip reasons in 
 `invalid_structure`, `hook_limit`, `file_limit`. Not read: `.claude/settings.local.json`
 (personal) and hooks inline in `plugin.json`. A declared hook is not proof that it is enabled.
 
+### MCP server configurations
+
+Read from `.mcp.json`, `plugins/*/.mcp.json`, `.cursor/mcp.json` and `.vscode/mcp.json` (strict
+JSON, at most 64 KB, 16 files and 64 servers per file). Each entry under `mcpServers` (or
+`servers`, the VS Code key) becomes one capability:
+
+| Field | From |
+|---|---|
+| `role` | `mcp-server` |
+| `component` | the plugin directory, or the scan root name |
+| `capability_id` | `mcp.<server name>`, `-2`, `-3` on repeats; `<plugin>:` before it in a plugin |
+| `summary` | `MCP server <name> (<transport>: <program> <package> <script paths>)`, or `(<transport> at <host>)` |
+| `declaration_source` | `declared_mcp_config` |
+
+Stored per server: the transport (`type`, else `stdio` for a `command` and `http` for a `url`), the
+command's program name without its directory, the package a launcher runs (`npx`, `uvx`, `pipx`,
+`bunx`, `pnpx`: the first argument that is not an option), script paths in the arguments (resolved
+as for hooks, never opened) and the host of a URL. Other arguments, `env`, `headers` and URL
+paths, queries and credentials are never stored. The configuration file is the first entry point,
+with its SHA-256; evidence kind `mcp_config`.
+
+Coverage `coverage.mcp_servers`: `files_without_servers` (no `mcpServers` or `servers` key, or
+none usable), `servers_not_indexed` (`invalid_server`: neither a `command` nor a `url`, bad
+`args`, or a name with control characters; `server_limit`), and skip reasons `invalid_path`,
+`symlink`, `not_a_file`, `read_error`, `too_large`, `malformed_json`, `invalid_structure`,
+`file_limit`. Not read: `mcpServers` inline in `plugin.json`, and user or global configuration. A
+configured server is not proof it is installed, enabled or reachable.
+
 ### Sixth source: what a project says it is
 
 Most repositories declare no skill, plugin, hook or manifest; find_capabilities had nothing to
@@ -231,7 +259,7 @@ interface and not verified. A declared capability of the same id wins. Coverage
 - Deterministic case-insensitive token matching over `capability_id`, `component`, `role`, `summary`, `responsibility`, and entrypoint/reference paths and symbols.
 - Executes within one SQLite read snapshot (`SAVEPOINT`), ordered deterministically by `project_id, capability_id` (`limit` `1..20`, default `20`).
 - Returns `manifest_evidence` (manifest path and SHA256, distinct from referenced `file_sha256`), `git_root_relation` / `git_relative_prefix` (preserving monorepo subdirectory identity), `snapshot`, `out_of_scope`, and explicit no-match coverage limits.
-- Each result has `declaration_source`: `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest`, `declared_extension_manifest`, `declared_hook_config` or `declared_project_summary`. Skill rows keep the same shape (`manifest_evidence` points at the SKILL.md path with kind `skill_frontmatter`) and carry `declaration_semantics` stating that the labels are the skill author's untrusted data and that the body was not read. Filter with `role: "skill"` or `role: "agent"`.
+- Each result has `declaration_source`: `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest`, `declared_extension_manifest`, `declared_hook_config`, `declared_mcp_config` or `declared_project_summary`. Skill rows keep the same shape (`manifest_evidence` points at the SKILL.md path with kind `skill_frontmatter`) and carry `declaration_semantics` stating that the labels are the skill author's untrusted data and that the body was not read. Filter with `role: "skill"` or `role: "agent"`.
 - Legacy SQLite databases without the `capabilities` table still open and return `results: []` with `unknowns: ["Legacy inventory has no capabilities table; rescan required"]`.
 
 ### Where a query matched

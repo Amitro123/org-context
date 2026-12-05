@@ -24,6 +24,7 @@ from org_context import (
     cli,
     extension_manifest,
     hook_config,
+    mcp_config,
     project_summary,
     readme_refs,
     skill_frontmatter,
@@ -126,6 +127,17 @@ SEEDS = {
             ],
             "Stop": [{"hooks": [{"type": "prompt", "prompt": "p"}]}],
         },
+    },
+    "mcp": {
+        "mcpServers": {
+            "files": {
+                "command": "npx",
+                "args": ["-y", "@scope/files-mcp", "./srv/run.py"],
+                "env": {"TOKEN": "x"},
+            },
+            "remote": {"type": "http", "url": "https://mcp.example.invalid/v1?k=1"},
+            "bad": {"args": ["x"]},
+        }
     },
     "manifest": {
         "schema_version": 1,
@@ -346,6 +358,25 @@ class EntryPointFuzzTests(unittest.TestCase):
                     t.encode("utf-8", "surrogatepass"), "", root
                 ),
                 (hook_config._Skip,),
+                check,
+            )
+
+    def test_mcp_config(self):
+        def check(out, where):
+            for server in out:
+                self.assertTrue(clean(server["name"]), where)
+                self.assertIn(server["transport"], mcp_config.TRANSPORTS, where)
+                for script in server["scripts"]:
+                    self.assertFalse(script["path"].startswith(("/", "~")), where)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.run_target(
+                "mcp",
+                lambda t: mcp_config.parse(
+                    t.encode("utf-8", "surrogatepass"), "", root, Counter()
+                ),
+                (mcp_config._Skip,),
                 check,
             )
 

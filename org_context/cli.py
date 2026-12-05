@@ -18,6 +18,7 @@ from . import (
     GRAPH_SCHEMA_VERSION,
     extension_manifest,
     hook_config,
+    mcp_config,
     project_summary,
     readme_refs,
     safe_io,
@@ -900,54 +901,65 @@ def scan(
             )
         )
     hook_decls, hook_coverage = hook_config.collect(root, {c[3] for c in caps}, safe)
-    hook_evidence: dict[str, str] = {}
-    for decl in hook_decls:
-        if decl["path"] not in hook_evidence:
-            hook_evidence[decl["path"]] = digest(
-                pid + ":" + decl["path"] + ":" + decl["sha256"]
-            )
-            records.append(
+    mcp_decls, mcp_coverage = mcp_config.collect(
+        root, {c[3] for c in caps} | {d["capability_id"] for d in hook_decls}, safe
+    )
+    # Hooks and MCP servers: one capability per declaration, one evidence row per config file,
+    # and the script paths a declaration names (checked for existence, never read).
+    for module, decls in ((hook_config, hook_decls), (mcp_config, mcp_decls)):
+        config_evidence: dict[str, str] = {}
+        for decl in decls:
+            if decl["path"] not in config_evidence:
+                config_evidence[decl["path"]] = digest(
+                    pid + ":" + decl["path"] + ":" + decl["sha256"]
+                )
+                records.append(
+                    (
+                        config_evidence[decl["path"]],
+                        pid,
+                        decl["path"],
+                        decl["sha256"],
+                        module.EVIDENCE_KIND,
+                        module.EVIDENCE_METHOD,
+                        None,
+                    )
+                )
+                checked.append(decl["path"])
+            payload = {
+                "source": module.DECLARATION_SOURCE,
+                "entrypoints": [
+                    {
+                        "path": decl["path"],
+                        "path_status": "observed_local_file",
+                        "file_sha256": decl["sha256"],
+                        "symbol": None,
+                        "symbol_status": None,
+                    },
+                    *(
+                        {
+                            **s,
+                            "file_sha256": None,
+                            "symbol": None,
+                            "symbol_status": None,
+                        }
+                        for s in decl["scripts"]
+                    ),
+                ],
+                "references": [],
+                "out_of_scope": [],
+            }
+            caps.append(
                 (
-                    hook_evidence[decl["path"]],
                     pid,
-                    decl["path"],
-                    decl["sha256"],
-                    hook_config.EVIDENCE_KIND,
-                    hook_config.EVIDENCE_METHOD,
-                    None,
+                    decl["component"],
+                    decl["role"],
+                    decl["capability_id"],
+                    decl["summary"],
+                    decl["responsibility"],
+                    json.dumps(payload, ensure_ascii=True),
+                    config_evidence[decl["path"]],
                 )
             )
-            checked.append(decl["path"])
-        payload = {
-            "source": hook_config.DECLARATION_SOURCE,
-            "entrypoints": [
-                {
-                    "path": decl["path"],
-                    "path_status": "observed_local_file",
-                    "file_sha256": decl["sha256"],
-                    "symbol": None,
-                    "symbol_status": None,
-                },
-                *(
-                    {**s, "file_sha256": None, "symbol": None, "symbol_status": None}
-                    for s in decl["scripts"]
-                ),
-            ],
-            "references": [],
-            "out_of_scope": [],
-        }
-        caps.append(
-            (
-                pid,
-                decl["component"],
-                decl["role"],
-                decl["capability_id"],
-                decl["summary"],
-                decl["responsibility"],
-                json.dumps(payload, ensure_ascii=True),
-                hook_evidence[decl["path"]],
-            )
-        )
     skill_decls, skill_coverage = skill_frontmatter.collect_skill_declarations(
         root, {c[3] for c in caps}, safe
     )
@@ -1100,6 +1112,7 @@ def scan(
         "plugin_manifests": plugin_coverage,
         "browser_extensions": extension_coverage,
         "hooks": hook_coverage,
+        "mcp_servers": mcp_coverage,
         "project_summary": summary_coverage,
         "readme_path_references": {
             "readme": readme[0] if readme else None,
