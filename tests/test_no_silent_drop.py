@@ -156,7 +156,45 @@ def _mcp_server(r, i):
     return r.randint(0, 9), False
 
 
+_VALUE_OPTIONS = ["--token", "--registry", "--config", "-c", "--with", "--index-url"]
+
+
+def _hostile_args(r, i):
+    """(command, args) mixing known flags, a package or script, and option values (SECRET_*)."""
+    command = r.choice(["npx", "pnpx", "uvx", "bunx", "pipx", "python", "node", "uv"])
+    head = {"pipx": ["run"], "uv": ["run"]}.get(command, [])
+    target = f"srv/s{i}.py" if command in ("python", "uv") else f"pkg{i}"
+    if command == "node":
+        target = f"srv/s{i}.js"
+    args = []
+    for _ in range(r.randint(0, 2)):
+        args.append(r.choice(["-y", "-q", "-u"]))
+        if r.random() < 0.5:
+            args += [
+                r.choice(_VALUE_OPTIONS),
+                f"SECRET_{i}{r.choice(['', '.py', '.js'])}",
+            ]
+    args.append(target)
+    for _ in range(r.randint(0, 2)):
+        args += [r.choice(_VALUE_OPTIONS), f"SECRET_{i}{r.choice(['', '.py', '.sh'])}"]
+    return command, head + args
+
+
 class NoSilentDropTests(unittest.TestCase):
+    def test_mcp_option_values_are_never_a_package_or_script(self):
+        for seed in range(ITERATIONS):
+            r = random.Random(seed)
+            servers = {}
+            for i in range(r.randint(1, 5)):
+                command, args = _hostile_args(r, i)
+                servers[f"s{i}"] = {"command": command, "args": args}
+            found = mcp_config.parse(
+                json.dumps({"mcpServers": servers}).encode(), "", Path("."), Counter()
+            )
+            with self.subTest(seed=seed, servers=servers):
+                self.assertNotIn("SECRET", json.dumps(found))
+                self.assertEqual(len(found), len(servers))
+
     def test_requirements_every_entry_is_a_row_or_a_note(self):
         for seed in range(ITERATIONS):
             r = random.Random(seed)

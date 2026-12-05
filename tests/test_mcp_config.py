@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from org_context import cli
+from org_context import cli, inventory_status, mcp_config
 from org_context.capabilities import find_capabilities
 from org_context.inventory_context import Context
 
@@ -145,6 +145,97 @@ class McpConfigTests(unittest.TestCase):
             cov["skipped"], [{"path": ".cursor/mcp.json", "reason": "malformed_json"}]
         )
         self.assertEqual(cov["files_without_servers"], 1)
+
+    def test_option_values_are_never_taken_as_a_package_or_script(self):
+        # From an external review: the first non-option argument, and any argument with a script
+        # extension, were stored, so an option's value could be. Synthetic values only.
+        self.write("srv/run.py", "print()")
+        self.write(
+            ".mcp.json",
+            {
+                "mcpServers": {
+                    "reg": {
+                        "command": "npx",
+                        "args": [
+                            "--registry",
+                            "SECRET_A",
+                            "reg-mcp",
+                            "--token",
+                            "SECRET_B.py",
+                        ],
+                    },
+                    "after": {
+                        "command": "npx",
+                        "args": ["-y", "after-mcp", "--key", "SECRET_C.py"],
+                    },
+                    "uvx": {"command": "uvx", "args": ["--index-url", "SECRET_D", "x"]},
+                    "py": {
+                        "command": "python",
+                        "args": ["-u", "srv/run.py", "--secret-file", "SECRET_E.py"],
+                    },
+                    "py-opt": {
+                        "command": "python",
+                        "args": ["--config", "SECRET_F.py", "srv/run.py"],
+                    },
+                    "uv": {
+                        "command": "uv",
+                        "args": ["run", "--with", "SECRET_G.py", "srv/run.py"],
+                    },
+                }
+            },
+        )
+        result = self.scan()
+        rows = {r["capability_id"]: r for r in self.find("mcp", role="mcp-server")}
+        # What known syntax identifies is kept (positive controls) ...
+        self.assertIn("package after-mcp", rows["mcp.after"]["responsibility"])
+        self.assertEqual(
+            [e["path"] for e in rows["mcp.py"]["entrypoints"][1:]], ["srv/run.py"]
+        )
+        # ... and a launcher whose package is not identifiable says so, and is counted.
+        self.assertIn("package not identified", rows["mcp.reg"]["responsibility"])
+        cov = result["coverage"]["mcp_servers"]
+        self.assertEqual(cov["launcher_package_not_identified"], 2)
+        self.assertEqual(cov["argument_rules"], mcp_config.ARGUMENT_RULES)
+        for cid in ("mcp.py-opt", "mcp.uv"):
+            self.assertEqual(len(rows[cid]["entrypoints"]), 1, cid)
+        context = Context(self.db_path)
+        try:
+            served = json.dumps(
+                [
+                    find_capabilities(context, {"query": "mcp"}),
+                    context.call("project_card", {"project_id": result["project_id"]}),
+                    inventory_status.status(context, {}),
+                ]
+            )
+        finally:
+            context.close()
+        stored = self.dump()
+        self.assertIn("after-mcp", stored)
+        self.assertIn("after-mcp", served)
+        for secret in "ABCDEFG":
+            self.assertNotIn("SECRET_" + secret, stored)
+            self.assertNotIn("SECRET_" + secret, served)
+
+    def test_scans_with_older_argument_rules_are_flagged_for_rescan(self):
+        self.write(".mcp.json", {"mcpServers": {"a": {"command": "node"}}})
+        result = self.scan()
+        db = cli.connect(self.db_path)
+        try:
+            payload = json.loads(
+                db.execute("SELECT payload FROM scan_coverage").fetchone()[0]
+            )
+            del payload["mcp_servers"]["argument_rules"]
+            db.execute("UPDATE scan_coverage SET payload=?", (json.dumps(payload),))
+            db.commit()
+        finally:
+            db.close()
+        context = Context(self.db_path)
+        try:
+            status = inventory_status.status(context, {})
+        finally:
+            context.close()
+        self.assertIn("MCP argument rules", json.dumps(status))
+        self.assertTrue(result["project_id"])
 
     @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
     def test_symlinked_config_is_not_followed(self):
