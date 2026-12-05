@@ -43,6 +43,10 @@ FEATURE_FIELDS = (
     ("hooks", "Claude Code hooks in find_capabilities"),
     ("mcp_servers", "MCP server configurations in find_capabilities"),
     ("project_summary", "README and package descriptions in find_capabilities"),
+    (
+        "npm_install_scripts_checked",
+        "npm install-time scripts (postinstall and others) in partial_structures",
+    ),
 )
 FRESHNESS = ("current", "stale", "missing", "unchecked")
 

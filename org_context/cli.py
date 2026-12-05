@@ -445,6 +445,7 @@ def parse_with_notes(
                     notes["direct_reference"] += 1
                 else:
                     notes["unsupported_expression"] += 1
+        structures.extend(_npm_install_scripts(doc.get("scripts")))
         if "workspaces" in doc:
             structures.append(
                 {
@@ -465,6 +466,32 @@ def parse_with_notes(
             ci_install_declarations(text, "azure", "ci-install:" + name, notes)
         )
     return result, notes, structures
+
+
+# Scripts npm runs by itself when the package is installed (as a dependency, from git, or with a
+# bare `npm install` in its directory). Their presence is reported; their commands are never stored,
+# since they hold URLs and tokens as often as build steps.
+NPM_INSTALL_SCRIPTS = ("preinstall", "install", "postinstall", "prepare")
+
+
+def _npm_install_scripts(scripts):
+    if scripts is None:
+        return []
+    if not isinstance(scripts, dict):
+        return [
+            {
+                "structure": "npm scripts",
+                "reason": "not an object; install-time scripts could not be checked",
+            }
+        ]
+    return [
+        {
+            "structure": "npm install script: " + key,
+            "reason": "runs on install; its command is not stored or analysed",
+        }
+        for key in NPM_INSTALL_SCRIPTS
+        if key in scripts
+    ]
 
 
 def parse(name, text):
@@ -1101,6 +1128,9 @@ def scan(
         "patterns_checked": list(PATTERNS),
         "omitted_declarations": omitted,
         "partial_structures": structures,
+        # Install-time npm scripts are reported in partial_structures; scans before this key
+        # did not check them.
+        "npm_install_scripts_checked": list(NPM_INSTALL_SCRIPTS),
         "unsupported": list(UNSUPPORTED),
         "not_checked": ["runtime state", "actual permissions", "remote freshness"],
         "workflow_references_by_path": workflow_refs,
