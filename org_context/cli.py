@@ -288,6 +288,40 @@ def spec_item(raw, scope, notes):
     return ("python", normalize(m[1]), (m[2] or "").strip(), scope)
 
 
+_HASH_OPTION = re.compile(r"\s+--hash[=\s]\S+")
+
+
+def _logical_requirement_lines(text):
+    """Requirement lines as pip reads them: comments dropped, backslash continuations joined.
+
+    A pip-compile --generate-hashes file writes ``name==1.0 \\`` and then ``--hash=...`` lines;
+    read line by line, the package looked like a path (``\\``) and its hashes like directives,
+    so every dependency of a hash-locked file was dropped with the wrong reason. Per-requirement
+    ``--hash`` options are integrity data, not part of the specifier, and are removed.
+    """
+    pending = ""
+    for line in text.splitlines():
+        line = re.sub(r"(^|\s)#.*$", "", line)
+        if line.rstrip().endswith("\\"):
+            pending += line.rstrip()[:-1] + " "
+            continue
+        logical, pending = pending + line, ""
+        yield _HASH_OPTION.sub("", logical)
+    if pending:
+        yield _HASH_OPTION.sub("", pending)
+
+
+def _cap_priority(name):
+    """Discovery-cap order: 0 is kept first, 2 is dropped first."""
+    if name in ALLOWED or is_requirements(name):
+        return 0
+    if name.startswith(".github/workflows/") or (
+        "/" not in name and name.startswith("azure-pipelines")
+    ):
+        return 2
+    return 1
+
+
 def is_requirements(name):
     return name == "requirements.txt" or (
         name.startswith("requirements-") and name.endswith(".txt") and "/" not in name
@@ -318,8 +352,8 @@ def parse_with_notes(
             if name == "requirements.txt"
             else "requirements:" + name[len("requirements-") : -4]
         )
-        for line in text.splitlines():
-            item = spec_item(re.sub(r"\s+#.*$", "", line), scope, notes)
+        for line in _logical_requirement_lines(text):
+            item = spec_item(line, scope, notes)
             if item:
                 result.append(item)
     elif name == "pyproject.toml":
@@ -358,6 +392,15 @@ def parse_with_notes(
                 item = spec_item(raw, scope, notes)
                 if item:
                     result.append(item)
+        dynamic = project.get("dynamic", [])
+        for field in ("dependencies", "optional-dependencies"):
+            if isinstance(dynamic, list) and field in dynamic:
+                structures.append(
+                    {
+                        "structure": "dynamic " + field,
+                        "reason": "declared by the build backend at build time, not extracted",
+                    }
+                )
         tool = doc.get("tool", {})
         if isinstance(tool, dict):
             if isinstance(tool.get("poetry"), dict):
@@ -509,7 +552,22 @@ def _plugin_capabilities(root, pid, pending, caps):
     }
 
 
-def _marketplace_plugins(root, pid, sources, seen, records, checked, skipped):
+def _plugin_summary(path, doc, omitted):
+    """name, version and description of a plugin.json, capped; every cut is counted.
+
+    One function for both ways a plugin.json is reached (a scan pattern, or a marketplace
+    ``source``): the marketplace path once truncated without recording it.
+    """
+    summary = {}
+    for k in ("name", "version", "description"):
+        if isinstance(doc.get(k), str):
+            summary[k] = doc[k][:MAX_MANIFEST_TEXT]
+            if len(doc[k]) > MAX_MANIFEST_TEXT:
+                omitted.append({"path": path, "reason": "field_truncated", "count": 1})
+    return summary
+
+
+def _marketplace_plugins(root, pid, sources, seen, records, checked, skipped, omitted):
     """plugin.json files a root marketplace.json points at with a relative ``source``.
 
     A marketplace can ship its plugin from any folder ("./plugin"), not only plugins/<name>/;
@@ -546,11 +604,7 @@ def _marketplace_plugins(root, pid, sources, seen, records, checked, skipped):
             continue
         sha = hashlib.sha256(raw).hexdigest()
         eid = digest(pid + ":" + rel + ":" + sha)
-        summary = {
-            k: doc[k][:MAX_MANIFEST_TEXT]
-            for k in ("name", "version", "description")
-            if isinstance(doc.get(k), str)
-        }
+        summary = _plugin_summary(rel, doc, omitted)
         records.append(
             (
                 eid,
@@ -595,14 +649,13 @@ def scan(
     found = {root / n for n in ALLOWED}
     for pattern in PATTERNS:
         found.update(root.glob(pattern))
-    # The cap counts only files that exist, and workflows are the first to be dropped: manifests and
-    # dependency files are what a rescan replaces the stored rows with, so they must not be cut.
+    # The cap counts only files that exist. Root manifests and dependency files are what a rescan
+    # replaces the stored rows with, so they are kept first; plugin manifests next; workflows and
+    # pipelines are the first to be dropped. Sorting by path alone put plugins/*/plugin.json before
+    # pyproject.toml, and a root with many plugins lost its dependency files.
     present = sorted(
         (c for c in found if c.is_symlink() or c.exists()),
-        key=lambda c: (
-            c.relative_to(root).as_posix().startswith(".github/workflows/"),
-            str(c),
-        ),
+        key=lambda c: (_cap_priority(c.relative_to(root).as_posix()), str(c)),
     )
     present_set = set(present)
     candidates = [c for c in found if c not in present_set]
@@ -683,19 +736,7 @@ def scan(
                 doc = json.loads(text)
                 if not isinstance(doc, dict):
                     raise SourceFormatError("plugin manifest must be an object")
-                summary = {}
-                for k in ("name", "version", "description"):
-                    if isinstance(doc.get(k), str):
-                        field_value = doc[k]
-                        summary[k] = field_value[:MAX_MANIFEST_TEXT]
-                        if len(field_value) > MAX_MANIFEST_TEXT:
-                            omitted.append(
-                                {
-                                    "path": name,
-                                    "reason": "field_truncated",
-                                    "count": 1,
-                                }
-                            )
+                summary = _plugin_summary(name, doc, omitted)
                 if "plugins" in doc:
                     if not isinstance(doc["plugins"], list):
                         raise SourceFormatError("plugins must be a list")
@@ -705,6 +746,19 @@ def scan(
                         if isinstance(x, dict) and isinstance(x.get("name"), str)
                     ]
                     summary["plugin_names"] = all_names[:MAX_PLUGIN_NAMES]
+                    long_names = sum(
+                        len(x["name"]) > MAX_MANIFEST_TEXT
+                        for x in doc["plugins"]
+                        if isinstance(x, dict) and isinstance(x.get("name"), str)
+                    )
+                    if long_names:
+                        omitted.append(
+                            {
+                                "path": name,
+                                "reason": "field_truncated",
+                                "count": long_names,
+                            }
+                        )
                     if name == ".claude-plugin/marketplace.json":
                         marketplace_sources.extend(
                             x["source"]
@@ -791,7 +845,14 @@ def scan(
         structures.extend({"path": name, **item} for item in parsed_structures)
     plugin_pending.extend(
         _marketplace_plugins(
-            root, pid, marketplace_sources, set(checked), records, checked, skipped
+            root,
+            pid,
+            marketplace_sources,
+            set(checked),
+            records,
+            checked,
+            skipped,
+            omitted,
         )
     )
     plugin_coverage = _plugin_capabilities(root, pid, plugin_pending, caps)

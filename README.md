@@ -285,7 +285,10 @@ flowchart LR
 Package extraction supports simple Python/PEP 621, root requirements files,
 PEP 735 `[dependency-groups]` and npm declarations. Requirements-file suffixes are
 recorded as `requirements:<suffix>` and dependency groups as `group:<name>`; neither
-is treated as runtime. Lockfiles and Poetry-specific tables are not extracted.
+is treated as runtime. Requirements files are read as pip reads them: backslash
+continuations are joined and per-requirement `--hash` options dropped, so a
+`pip-compile --generate-hashes` file is extracted. A `[project] dynamic` list naming
+`dependencies` or `optional-dependencies` is reported as a structure, not extracted. Lockfiles and Poetry-specific tables are not extracted.
 A snapshot records omitted declarations by file and reason (directives, direct
 references, environment markers, dynamic action references or unsupported
 expressions) without storing the

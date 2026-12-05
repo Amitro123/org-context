@@ -255,12 +255,28 @@ def fix(root, *, head="unknown", confirm=(), now=None):
         if last is None or last["action"] != "delete":
             log_lines.append(f"- {now} | delete | {pid} | {wf.GENERATOR_HINT} | {head}")
             applied.append({"page": pid, "changes": ["logged delete"]})
+    unlogged = 0
     if log_lines:
-        _append_log(root, snapshot["log"], log_lines)
-        written.append(wf.LOG_FILE)
+        if snapshot["log"] is not None and len(snapshot["log"]) > wf.MAX_LOG_BYTES:
+            # load() read only the first MAX_LOG_BYTES; appending to that prefix would cut the
+            # log, and comparing it with the whole file reported a conflict on every run.
+            unlogged = len(log_lines)
+        else:
+            _append_log(root, snapshot["log"], log_lines)
+            written.append(wf.LOG_FILE)
     written += _rebuild(root)
     result = wiki_fs.lint(root)
     errors = list(result["errors"])
+    if unlogged:
+        errors.append(
+            wf.issue(
+                "L10",
+                None,
+                f"log.md is larger than {wf.MAX_LOG_BYTES} bytes, so {unlogged} log entries "
+                "from this run were not appended; move older entries out of log.md and run "
+                "'wiki fix' again",
+            )
+        )
     for item in bad_confirms:
         errors.append(
             wf.issue("L2", None, f"--confirm {item!r} must be <page-id>#<claim-id>")

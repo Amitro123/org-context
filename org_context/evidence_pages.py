@@ -46,8 +46,33 @@ def _sanitize_chunk(text: str) -> tuple[str, bool]:
 
 
 def _neutralize_markers(text: str) -> str:
-    """Prevent a chunk from forging the fence end marker."""
-    return text.replace(_FENCE_END, "<<END UNTRUSTED (escaped)>>")
+    """Prevent a chunk from forging either fence marker."""
+    return text.replace(_FENCE_END, "<<END UNTRUSTED (escaped)>>").replace(
+        _FENCE_BEGIN, "<<UNTRUSTED-REPOSITORY-TEXT (escaped)"
+    )
+
+
+def _fence_label(label: str) -> str:
+    """A fence header label that stays on its one line and cannot close the header.
+
+    The label is a stored path or page id: a file name can hold a newline, ``>>`` or a fence
+    marker, and the header once interpolated it raw, so a hostile name ended the fence early and
+    opened a forged one. Every control character goes (newline included), markers are escaped and
+    ``>>`` is broken up.
+    """
+    kept = "".join(
+        ch
+        for ch in label
+        if ord(ch) not in _BIDI and unicodedata.category(ch) not in _REJECTED_CATEGORIES
+    )
+    return _neutralize_markers(kept).replace(">>", "> >")
+
+
+def fence(label: str, text: str) -> tuple[str, bool]:
+    """Untrusted text as one fenced block: (content, whether control characters were stripped)."""
+    sanitized, had = _sanitize_chunk(text)
+    body = _neutralize_markers(sanitized)
+    return f"{_FENCE_BEGIN} {_fence_label(label)}>>\n{body}\n{_FENCE_END}", had
 
 
 READ_TOOL = {
@@ -176,9 +201,7 @@ def read_evidence(context: Any, args: dict[str, Any]) -> dict[str, Any]:
     chunk = text[offset : offset + limit]
     end = offset + len(chunk)
     sanitized, had_controls = _sanitize_chunk(chunk)
-    fenced = _neutralize_markers(sanitized)
-    path_label = row["path"]
-    fenced_content = f"{_FENCE_BEGIN} {path_label}@{offset}>>\n{fenced}\n{_FENCE_END}"
+    fenced_content, _ = fence(f"{row['path']}@{offset}", chunk)
     return {
         **base,
         "status": "ok",

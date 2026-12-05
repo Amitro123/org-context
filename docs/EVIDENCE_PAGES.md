@@ -18,7 +18,8 @@ For Cursor/Claude Code, append --evidence-pages to the existing server args and
 restart the connection. With the flag tools/list should return EIGHT tools: the seven
 default tools plus read_evidence. Without it seven tools are listed and read_evidence
 is unavailable. With the flag, project cards can include excerpts up to 1500
-characters as well. This flag is a per-session disclosure choice, not an ACL or
+characters as well, fenced the same way as read_evidence pages (the label is the
+path) with `content_untrusted: true`. This flag is a per-session disclosure choice, not an ACL or
 secret scrubber. Synthetic blueprint claims are a separate explicit read path;
 local CLI show also remains a full diagnostic read. Graph export omits bodies
 unless the local caller supplies export --include-content.
@@ -53,8 +54,11 @@ The `content` field wraps the actual text in markers:
 ```
 
 If the original text contains the end marker `<<END UNTRUSTED>>`, it is
-neutralised to `<<END UNTRUSTED (escaped)>>` so a chunk can never forge the
-fence boundary. Bidi controls (U+200B–U+200F, U+202A–U+202E, U+2060,
+neutralised to `<<END UNTRUSTED (escaped)>>`, and a begin marker to
+`<<UNTRUSTED-REPOSITORY-TEXT (escaped)`, so a chunk can never forge a fence
+boundary. The label (a path, or `wiki:<page>`) is cleaned too: control and bidi
+characters and line breaks are removed, markers are escaped and `>>` is split,
+so a file name cannot end the header line or open a fence of its own. Bidi controls (U+200B–U+200F, U+202A–U+202E, U+2060,
 U+2066–U+2069, U+FEFF) and other invisible control characters are stripped
 from the chunk before fencing, matching the sanitisation already applied to
 skill frontmatter fields.

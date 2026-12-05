@@ -185,6 +185,9 @@ _AZURE_ANCESTORS = frozenset(
 )
 
 
+_TEMPLATE_WRAPPER = re.compile(r"\$\{\{.*\}\}\s*:\s*(?:#.*)?")
+
+
 def _parse_line(line):
     """Return (dash columns, key, key column, value or None, text after the dashes) for one line."""
     col = len(line) - len(line.lstrip(" "))
@@ -350,6 +353,12 @@ def _script_bodies(text, flavor, notes):
             ):
                 stack.pop()
             stack.append((d, "I"))
+        if key is None and dashes and _TEMPLATE_WRAPPER.fullmatch(rest):
+            # `- ${{ if ... }}:` / `- ${{ each ... }}:` inserts the steps nested under it into the
+            # list it sits in: transparent, as workflow_refs treats it. Counted as an extra
+            # sequence level, every step inside a conditional was dropped without a note.
+            stack.pop()
+            continue
         if key is None:
             # A scalar (a sequence item, or the value of a key on its own line): consume it whole
             # so its text is never read as structure.

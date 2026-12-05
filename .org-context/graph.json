@@ -52,10 +52,10 @@
     },
     {
       "lines": [
-        53,
-        59
+        54,
+        60
       ],
-      "sha256": "678871a1c0de2dd80d5e5126040c988dfd43b258748ccb99a53daa64e35ffa59",
+      "sha256": "acebd47c806b12424f05c7ded8c967cdf6ff7688ae801ccb676402c6d1d4f892",
       "source": "claim:blueprints/read-only-stdio-mcp-server#read-only",
       "target": "file:org_context/inventory_context.py",
       "type": "ANCHORED_IN"
@@ -95,7 +95,7 @@
         14,
         15
       ],
-      "sha256": "cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399",
+      "sha256": "b344821c29affecd30286b88c5d3a001dba7e5803f882e2c135bc58880e367d7",
       "source": "claim:capabilities/untrusted-text-fencing#fence-markers",
       "target": "file:org_context/evidence_pages.py",
       "type": "ANCHORED_IN"
@@ -112,10 +112,10 @@
     },
     {
       "lines": [
-        533,
-        533
+        524,
+        524
       ],
-      "sha256": "b97d31f90e65645a5cc7616da6b0fd2e12089965429bb4153ba5e5b9c95cdd50",
+      "sha256": "7ebf5d61f66eec09db930e5a471df44d53deb24ef25d77067499b82895ede42a",
       "source": "claim:capabilities/untrusted-text-fencing#fenced-wiki",
       "target": "file:org_context/wiki_tools.py",
       "type": "ANCHORED_IN"
@@ -125,7 +125,7 @@
         16,
         46
       ],
-      "sha256": "cca549b2c08728caa6f4e191cd1fcfe4151619a0ba36ebe6410331d606224399",
+      "sha256": "b344821c29affecd30286b88c5d3a001dba7e5803f882e2c135bc58880e367d7",
       "source": "claim:capabilities/untrusted-text-fencing#strip-hidden",
       "target": "file:org_context/evidence_pages.py",
       "type": "ANCHORED_IN"
@@ -152,10 +152,10 @@
     },
     {
       "lines": [
-        53,
-        59
+        54,
+        60
       ],
-      "sha256": "678871a1c0de2dd80d5e5126040c988dfd43b258748ccb99a53daa64e35ffa59",
+      "sha256": "acebd47c806b12424f05c7ded8c967cdf6ff7688ae801ccb676402c6d1d4f892",
       "source": "claim:components/mcp-server#read-only-db",
       "target": "file:org_context/inventory_context.py",
       "type": "ANCHORED_IN"
