@@ -86,7 +86,9 @@ class NotIndexedHintTests(Fixture):  # P1: OTEL / IaC wall
         self.assertIn("**/otel*.yaml", hint["patterns"])
         self.assertTrue(hint["semantics"])
         self.assertIn("OpenAPI/IaC analysis", self.result["coverage"]["unsupported"])
-        self.assertEqual(self.result["capability_count"], 0)
+        # Only the three CI files are capabilities (declared_ci_workflow); nothing claims the
+        # collector or IaC paths.
+        self.assertEqual(self.result["capability_count"], 3)
 
     def test_no_hint_without_workflows_or_with_indexed_capabilities(self):
         (self.repo / "azure-pipelines.yml").unlink()
@@ -114,5 +116,5 @@ class NotIndexedHintTests(Fixture):  # P1: OTEL / IaC wall
             "receivers:\n  otlp: {}\n", encoding="utf-8"
         )
         result = cli.scan(self.db, self.repo)
-        self.assertEqual(result["capability_count"], 0)
+        self.assertEqual(result["capability_count"], 3)  # the three CI files
         self.assertNotIn("collector/config.azure.yaml", result["coverage"]["checked"])

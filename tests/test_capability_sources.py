@@ -54,6 +54,7 @@ FIXTURE = {
     ".mcp.json": json.dumps(
         {"mcpServers": {"zeta": {"command": "npx", "args": ["-y", "zeta-mcp"]}}}
     ),
+    ".github/workflows/zeta.yml": "name: zeta\non: push\njobs:\n  t:\n    steps:\n      - run: make\n",
     "ext/manifest.json": json.dumps(
         {"manifest_version": 3, "name": "Zeta Ext", "description": "zeta"}
     ),

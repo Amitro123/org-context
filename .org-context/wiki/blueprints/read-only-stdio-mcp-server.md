@@ -5,8 +5,8 @@ page_type: blueprint
 summary: Recipe for exposing a local, pre-built index to coding agents as a dependency-free Python MCP server on stdio, with bounded frames, read-only storage and fenced text.
 tags: [mcp, blueprint, stdio, python, read-only]
 related_pages: [components/mcp-server, capabilities/untrusted-text-fencing]
-source_commit: 76d00133c1b6a4ef96e8205321a0c30e96e38d7c
-generated_at: 2026-12-05T08:36:08Z
+source_commit: c3fc641052a11b56248251cd471426f99764a697
+generated_at: 2026-12-05T12:08:03Z
 generator: org-context-wiki@1
 reuse_steps:
   - action: reuse
@@ -67,8 +67,8 @@ claims:
     statement: The index is opened with a mode=ro SQLite URI and PRAGMA query_only.
     anchors:
       - path: org_context/inventory_context.py
-        lines: [54, 60]
-        sha256: acebd47c806b12424f05c7ded8c967cdf6ff7688ae801ccb676402c6d1d4f892
+        lines: [58, 64]
+        sha256: f0a94542771bdc7998fcbaad9838d411783438ec77d1c031c5b3cdc661ab5b6f
         snippet_sha256: af713a98b893e432cb2f221b33aa6d0594cd6475a5ae3171ea258c617f02a9d4
   - id: response-cap
     kind: implements

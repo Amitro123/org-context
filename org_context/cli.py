@@ -16,6 +16,7 @@ from typing import Any
 from . import (
     DEPENDENCY_SCHEMA_VERSION,
     GRAPH_SCHEMA_VERSION,
+    ci_surface,
     extension_manifest,
     hook_config,
     mcp_config,
@@ -649,6 +650,90 @@ def _marketplace_plugins(root, pid, sources, seen, records, checked, skipped, om
     return pending
 
 
+def _ci_capabilities(root, pid, surfaces, caps, git_info):
+    """One declared_ci_workflow capability per workflow or pipeline file; returns coverage."""
+    taken = {c[3] for c in caps}
+    # GitHub runs only the repository root's .github/workflows: a scan of a subdirectory sees
+    # workflows that do not run there (left over from an imported repository, say).
+    subdirectory = git_info.get("git_root_relation") == "subdirectory"
+    truncated: dict[str, Any] = {}
+    unidentified = 0
+    indexed = 0
+    for rel, eid, surface in surfaces:
+        paths = [
+            p for p in surface["paths"] if safe(root, root / p) and (root / p).exists()
+        ]
+        summary, responsibility, cut = ci_surface.describe(rel, surface, paths)
+        stem = re.sub(r"[^A-Za-z0-9_.-]+", "-", rel.rsplit("/", 1)[-1])
+        stem = re.sub(r"\.ya?ml$", "", stem) or "workflow"
+        cap_id, n = "ci." + stem, 2
+        while cap_id in taken:
+            cap_id, n = f"ci.{stem}-{n}", n + 1
+        taken.add(cap_id)
+        github = rel.startswith(".github/workflows/")
+        if github and subdirectory:
+            responsibility = (
+                "Not run by GitHub from this folder (only the repository root's "
+                ".github/workflows runs). " + responsibility
+            )
+        payload = {
+            "source": ci_surface.DECLARATION_SOURCE,
+            "entrypoints": [
+                {
+                    "path": rel,
+                    "path_status": "observed_local_file",
+                    "file_sha256": None,
+                    "symbol": None,
+                    "symbol_status": None,
+                }
+            ],
+            "references": [
+                {"path": p, "path_status": "observed_local_file"} for p in paths
+            ],
+            "out_of_scope": [],
+            "active_on_github": (not subdirectory) if github else None,
+        }
+        caps.append(
+            (
+                pid,
+                ci_surface.COMPONENT,
+                ci_surface.ROLE,
+                cap_id,
+                summary,
+                responsibility,
+                json.dumps(payload, ensure_ascii=True),
+                eid,
+            )
+        )
+        indexed += 1
+        unidentified += surface["program_target_not_identified"]
+        cut_fields = dict(surface["truncated"])
+        if cut:
+            cut_fields["responsibility"] = 1
+        if cut_fields:
+            truncated[rel] = cut_fields
+    return {
+        "semantics": ci_surface.DECLARATION_SOURCE
+        + "; name, trigger events, job ids and names, step names, actions, tasks, container "
+        "images, the program each command starts and local paths it names; values, arguments, "
+        "env, with, inputs and if expressions are not stored; nothing is run",
+        "extraction_rules": ci_surface.EXTRACTION_RULES,
+        "limits": {
+            **ci_surface.LIMITS,
+            "responsibility": ci_surface.MAX_RESPONSIBILITY,
+        },
+        "indexed": indexed,
+        "truncated": truncated,
+        "program_target_not_identified": unidentified,
+        "not_read": [
+            (
+                "workflows below the root (.github/workflows in subfolders), unless that "
+                "folder is scanned as its own root"
+            )
+        ],
+    }
+
+
 def scan(
     db: sqlite3.Connection, supplied: str | Path, *, readme_summary: bool = False
 ) -> dict[str, Any]:
@@ -671,6 +756,7 @@ def scan(
     plugin_pending: list[Any] = []
     declared_names: list[dict[str, str]] = []
     workflow_mentions: dict[str, Any] = {}
+    ci_surfaces: list[tuple[str, str, dict[str, Any]]] = []
     readme: tuple[str, str] | None = None
     description: tuple[str, str] | None = None
     marketplace_sources: list[str] = []
@@ -817,6 +903,7 @@ def scan(
                 )
                 kind = "workflow"
                 method = "bounded_lexical_extraction"
+                ci_surfaces.append((name, eid, ci_surface.extract(text, "github")))
             elif (
                 "/" not in name
                 and name.startswith("azure-pipelines")
@@ -826,6 +913,7 @@ def scan(
                 method = "bounded_lexical_extraction"
                 workflow_refs[name] = pipeline_metadata(text)
                 workflow_mentions[name] = path_mentions(text)
+                ci_surfaces.append((name, eid, ci_surface.extract(text, "azure")))
             elif name == MANIFEST_FILENAME:
                 caps.extend(
                     (pid, *c, eid)
@@ -1119,6 +1207,7 @@ def scan(
     deps = list(dict.fromkeys(deps))
     git_info = git_root_info(root)
     name = project_name(root, git_info)
+    ci_coverage = _ci_capabilities(root, pid, ci_surfaces, caps, git_info)
     coverage = {
         "dependency_schema_version": DEPENDENCY_SCHEMA_VERSION,
         **git_info,
@@ -1128,6 +1217,7 @@ def scan(
         "patterns_checked": list(PATTERNS),
         "omitted_declarations": omitted,
         "partial_structures": structures,
+        "ci_workflows": ci_coverage,
         # Install-time npm scripts are reported in partial_structures; scans before this key
         # did not check them.
         "npm_install_scripts_checked": list(NPM_INSTALL_SCRIPTS),

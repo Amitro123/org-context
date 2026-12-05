@@ -132,7 +132,7 @@ frontmatter (`name`, `description`, `when_to_use` only), plugin manifests and br
 extension manifests; see
 [capability manifest](docs/CAPABILITY_MANIFEST.md); each result's `declaration_source` is
 `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest` or
-`declared_extension_manifest`, `declared_hook_config`, `declared_mcp_config` or `declared_project_summary`), and `get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
+`declared_extension_manifest`, `declared_hook_config`, `declared_mcp_config`, `declared_project_summary` or `declared_ci_workflow`), and `get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
 default 50); follow `next_offset` while `has_more` is true.
 The latter returns `not_available` for a real scanned project without a linked
 blueprint; it does not invent one. With `--wiki`, it returns the project's wiki
@@ -259,6 +259,13 @@ flowchart LR
   bodies, and this opt-in makes that opening visible to every session. The weakest evidence here,
   the author's self-description. Coverage `coverage.project_summary` (`readme_opt_in`); rescan to
   gain it (`inventory_status` names `project_summary`).
+- CI workflows and pipelines: each `.github/workflows/*.yml` and `azure-pipelines*.yml` becomes a
+  `role: ci-workflow` capability (`declared_ci_workflow`) named `ci.<file>`, listing its trigger
+  events, job and step names, actions, tasks, container images, the program each command starts
+  and local paths it names, so a search for `security` or `semgrep` finds a scan that runs only
+  in CI. Arguments, `env`, `with`, `inputs`, `if` values and URLs are never stored; a command that
+  starts with an assignment or a variable is skipped. Coverage `coverage.ci_workflows`; rescan to
+  gain it (`inventory_status` names `ci_workflows`).
 - Marketplace plugins: a plugin a root `.claude-plugin/marketplace.json` lists with a relative
   `source` (`"./plugin"`) is read from `<source>/.claude-plugin/plugin.json` and indexed like any
   plugin. A `source` outside the root (`../x`) is skipped as `marketplace_source_not_local`, one

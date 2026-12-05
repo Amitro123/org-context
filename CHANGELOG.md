@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- CI workflows and pipelines as capabilities (additive): each `.github/workflows/*.yml` and
+  `azure-pipelines*.yml` at the scanned root becomes a `role: ci-workflow`,
+  `declared_ci_workflow` capability (`ci.<file>`) listing its trigger events, job and step names,
+  actions, tasks, container images, the program each command starts and local paths it names.
+  Arguments, `env`, `with`, `inputs`, `if` values and URLs are never stored. Coverage
+  `ci_workflows`; `inventory_status` recommends a rescan for older scans. Found in a pilot where a
+  monorepo's security scan and evaluation gate ran only in CI, and `security` found nothing
 - MCP server configurations as capabilities (additive): `.mcp.json`, `plugins/*/.mcp.json`,
   `.cursor/mcp.json` and `.vscode/mcp.json` servers become `role: mcp-server`,
   `declared_mcp_config` capabilities with transport, program, launcher package, script paths and

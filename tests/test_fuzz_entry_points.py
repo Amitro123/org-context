@@ -21,6 +21,7 @@ from collections import Counter
 from pathlib import Path
 
 from org_context import (
+    ci_surface,
     cli,
     extension_manifest,
     hook_config,
@@ -297,12 +298,21 @@ class EntryPointFuzzTests(unittest.TestCase):
                 )
 
     def test_workflows(self):
+        def surface(t, flavor):
+            out = ci_surface.extract(t, flavor)
+            for key, limit in ci_surface.LIMITS.items():
+                self.assertLessEqual(len(out[key]), limit)
+            _, text, _ = ci_surface.describe("w.yml", out, out["paths"])
+            self.assertLessEqual(len(text), ci_surface.MAX_RESPONSIBILITY)
+
         def github(t):
+            surface(t, "github")
             cli.workflow_actions(t, Counter())
             ci_install_declarations(t, "github", "ci-install:w.yml", Counter())
             return cli.parse_with_notes(".github/workflows/w.yml", t)
 
         def azure(t):
+            surface(t, "azure")
             ci_install_declarations(t, "azure", "ci-install:p.yml", Counter())
             return pipeline_metadata(t)
 

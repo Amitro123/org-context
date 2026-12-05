@@ -13,7 +13,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from org_context import cli, mcp_config
+from org_context import ci_surface, cli, mcp_config
 from org_context.ci_installs import ci_install_declarations
 
 ITERATIONS = max(300, int(os.environ.get("ORG_CONTEXT_FUZZ_ITERATIONS", "300")))
@@ -199,7 +199,66 @@ def _npm_scripts(r):
     return scripts, {k for k in chosen if k in _NPM_INSTALL}
 
 
+def _ci_workflow(r, flavor):
+    """(text, job ids, step names) for a random workflow or pipeline; every value is SECRET_*."""
+    jobs, steps, lines = [], [], []
+    if flavor == "github":
+        lines += ["on: push", "jobs:"]
+        for j in range(r.randint(1, 6)):
+            job = f"job{j}"
+            jobs.append(job)
+            lines += [f"  {job}:", "    runs-on: ubuntu-latest"]
+            if r.random() < 0.5:
+                lines += ["    env:", f"      K{j}: SECRET_ENV{j}"]
+            lines.append("    steps:")
+            for s in range(r.randint(0, 4)):
+                name = f"Step {j}-{s}"
+                steps.append(name)
+                lines.append(f"      - name: {name}")
+                form = r.choice(["run", "uses", "block"])
+                if form == "run":
+                    lines.append(f"        run: tool{s} --token SECRET_ARG{s}")
+                elif form == "uses":
+                    lines += [
+                        "        uses: actions/checkout@v4",
+                        "        with:",
+                        f"          token: SECRET_WITH{s}",
+                    ]
+                else:
+                    lines += [
+                        "        run: |",
+                        f"          A=SECRET_ASSIGN{s} tool{s}",
+                        f"          tool{s} SECRET_POS{s}",
+                    ]
+    else:
+        lines += ["stages:", "- stage: s", "  jobs:"]
+        jobs.append("s")  # stage names are listed with the jobs
+        for j in range(r.randint(1, 6)):
+            job = f"job{j}"
+            jobs.append(job)
+            lines += [f"  - job: {job}", "    steps:"]
+            for s in range(r.randint(0, 4)):
+                name = f"Step {j}-{s}"
+                steps.append(name)
+                lines += [
+                    f"    - script: tool{s} --key SECRET_ARG{s}",
+                    f"      displayName: {name}",
+                ]
+    return "\n".join(lines) + "\n", jobs, steps
+
+
 class NoSilentDropTests(unittest.TestCase):
+    def test_ci_every_job_and_step_is_listed_and_no_value_is(self):
+        for seed in range(ITERATIONS):
+            r = random.Random(seed)
+            flavor = r.choice(["github", "azure"])
+            text, jobs, steps = _ci_workflow(r, flavor)
+            out = ci_surface.extract(text, flavor)
+            with self.subTest(seed=seed, flavor=flavor):
+                self.assertEqual(out["jobs"], jobs)
+                self.assertEqual(out["steps"], steps)
+                self.assertNotIn("SECRET", json.dumps(out))
+
     def test_npm_every_install_script_is_reported(self):
         for seed in range(ITERATIONS):
             r = random.Random(seed)
