@@ -180,13 +180,39 @@ Skip reasons in `coverage.browser_extensions`: `invalid_path`, `symlink`, `not_a
 `duplicate_capability_id` (a manifest or plugin id wins; extensions are read before skill
 frontmatter, so they win over a skill of the same id), `file_limit`.
 
+### Fifth source: Claude Code hooks
+
+Hooks are behaviour with no SKILL.md. A separate bounded pass reads `.claude/settings.json`,
+`hooks/hooks.json` and `plugins/*/hooks/hooks.json` (strict JSON, at most 64 KB, 32 files and 64
+hooks per file). Each hook under `hooks.<Event>[].hooks[]` becomes one capability:
+
+| Field | From |
+|---|---|
+| `role` | `hook` |
+| `component` | the plugin directory, or the scan root name |
+| `capability_id` | `hook.<event>.<last script name>` (the hook type when no script), `-2`, `-3` on repeats; `<plugin>:` before it in a plugin |
+| `summary` | `Claude Code <Event> hook (matcher <m>): runs <script paths>` |
+| `declaration_source` | `declared_hook_config` |
+
+Script paths are the command's tokens ending in a script extension. One under
+`$CLAUDE_PROJECT_DIR` or `${CLAUDE_PLUGIN_ROOT}` resolves against the root or plugin directory:
+`observed_local_file_not_read` when it exists, `missing_file` when not. A bare one may be an
+argument another script resolves: `declared_only_not_resolved` unless it exists. No script is
+opened or run, and the rest of each command (arguments, inline values) is never stored. The
+configuration file is the first entry point, with its SHA-256; evidence kind `hook_config`.
+
+A file with no `hooks` key is counted in `files_without_hooks`. Skip reasons in `coverage.hooks`:
+`invalid_path`, `symlink`, `not_a_file`, `read_error`, `too_large`, `malformed_json`,
+`invalid_structure`, `hook_limit`, `file_limit`. Not read: `.claude/settings.local.json`
+(personal) and hooks inline in `plugin.json`. A declared hook is not proof that it is enabled.
+
 ## 3. MCP tool: `find_capabilities`
 
 `find_capabilities(query, role?, project_id?, offset?, limit?)`:
 - Deterministic case-insensitive token matching over `capability_id`, `component`, `role`, `summary`, `responsibility`, and entrypoint/reference paths and symbols.
 - Executes within one SQLite read snapshot (`SAVEPOINT`), ordered deterministically by `project_id, capability_id` (`limit` `1..20`, default `20`).
 - Returns `manifest_evidence` (manifest path and SHA256, distinct from referenced `file_sha256`), `git_root_relation` / `git_relative_prefix` (preserving monorepo subdirectory identity), `snapshot`, `out_of_scope`, and explicit no-match coverage limits.
-- Each result has `declaration_source`: `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest` or `declared_extension_manifest`. Skill rows keep the same shape (`manifest_evidence` points at the SKILL.md path with kind `skill_frontmatter`) and carry `declaration_semantics` stating that the labels are the skill author's untrusted data and that the body was not read. Filter with `role: "skill"` or `role: "agent"`.
+- Each result has `declaration_source`: `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest`, `declared_extension_manifest` or `declared_hook_config`. Skill rows keep the same shape (`manifest_evidence` points at the SKILL.md path with kind `skill_frontmatter`) and carry `declaration_semantics` stating that the labels are the skill author's untrusted data and that the body was not read. Filter with `role: "skill"` or `role: "agent"`.
 - Legacy SQLite databases without the `capabilities` table still open and return `results: []` with `unknowns: ["Legacy inventory has no capabilities table; rescan required"]`.
 
 ### Where a query matched

@@ -17,6 +17,7 @@ from . import (
     DEPENDENCY_SCHEMA_VERSION,
     GRAPH_SCHEMA_VERSION,
     extension_manifest,
+    hook_config,
     readme_refs,
     safe_io,
     skill_frontmatter,
@@ -758,6 +759,55 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
                 eid,
             )
         )
+    hook_decls, hook_coverage = hook_config.collect(root, {c[3] for c in caps}, safe)
+    hook_evidence: dict[str, str] = {}
+    for decl in hook_decls:
+        if decl["path"] not in hook_evidence:
+            hook_evidence[decl["path"]] = digest(
+                pid + ":" + decl["path"] + ":" + decl["sha256"]
+            )
+            records.append(
+                (
+                    hook_evidence[decl["path"]],
+                    pid,
+                    decl["path"],
+                    decl["sha256"],
+                    hook_config.EVIDENCE_KIND,
+                    hook_config.EVIDENCE_METHOD,
+                    None,
+                )
+            )
+            checked.append(decl["path"])
+        payload = {
+            "source": hook_config.DECLARATION_SOURCE,
+            "entrypoints": [
+                {
+                    "path": decl["path"],
+                    "path_status": "observed_local_file",
+                    "file_sha256": decl["sha256"],
+                    "symbol": None,
+                    "symbol_status": None,
+                },
+                *(
+                    {**s, "file_sha256": None, "symbol": None, "symbol_status": None}
+                    for s in decl["scripts"]
+                ),
+            ],
+            "references": [],
+            "out_of_scope": [],
+        }
+        caps.append(
+            (
+                pid,
+                decl["component"],
+                decl["role"],
+                decl["capability_id"],
+                decl["summary"],
+                decl["responsibility"],
+                json.dumps(payload, ensure_ascii=True),
+                hook_evidence[decl["path"]],
+            )
+        )
     skill_decls, skill_coverage = skill_frontmatter.collect_skill_declarations(
         root, {c[3] for c in caps}, safe
     )
@@ -857,6 +907,7 @@ def scan(db: sqlite3.Connection, supplied: str | Path) -> dict[str, Any]:
         "library_skill_files": skill_coverage["library_candidates_found"],
         "plugin_manifests": plugin_coverage,
         "browser_extensions": extension_coverage,
+        "hooks": hook_coverage,
         "readme_path_references": {
             "readme": readme[0] if readme else None,
             **readme_refs.missing(root, readme[1] if readme else "", safe),

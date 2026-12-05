@@ -44,6 +44,13 @@ FIXTURE = {
     ".claude-plugin/plugin.json": json.dumps(
         {"name": "zeta-plugin", "description": "zeta"}
     ),
+    ".claude/settings.json": json.dumps(
+        {
+            "hooks": {
+                "Stop": [{"hooks": [{"type": "command", "command": "python zeta.py"}]}]
+            }
+        }
+    ),
     "ext/manifest.json": json.dumps(
         {"manifest_version": 3, "name": "Zeta Ext", "description": "zeta"}
     ),
