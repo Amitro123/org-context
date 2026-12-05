@@ -3,7 +3,8 @@
 Most repositories declare no skill, plugin, hook or manifest, so find_capabilities had nothing to
 match for them: a Telegram bot or a PDF pipeline was invisible. This source indexes one capability
 per project from text the scan already reads: the README's top-level title and opening prose, and the
-``description`` of a root pyproject.toml or package.json. It is the author's self-description, the
+``description`` and ``name`` of a root pyproject.toml or package.json (a search for a project by its
+own name found nothing when its description did not repeat it). It is the author's self-description, the
 weakest evidence find_capabilities carries: not a declaration of an interface, not verified.
 README text is read only when the scan opts in (``scan --index-readme-summary``), because default
 MCP sessions withhold README bodies. Matching stays lexical. Badges, images, HTML, tables, headings
@@ -123,8 +124,9 @@ def package_description(name, text):
     return _clean(value, MAX_DESCRIPTION) if isinstance(value, str) else ""
 
 
-def declaration(readme, description, taken_ids, readme_opt_in=False):
-    """One capability from (path, text) of the README and (path, description); coverage too.
+def declaration(readme, description, taken_ids, readme_opt_in=False, names=()):
+    """One capability from (path, text) of the README, (path, description) and the declared
+    package names ({"name", "path", ...} from the root manifests); coverage too.
 
     ``readme`` is None unless the scan opted in (``scan --index-readme-summary``): README text is
     withheld from default MCP sessions, so it is indexed only when whoever builds the inventory
@@ -139,6 +141,7 @@ def declaration(readme, description, taken_ids, readme_opt_in=False):
         "readme_opt_in": readme_opt_in,
         "readme": readme[0] if readme else None,
         "package_description_from": desc_path or None,
+        "package_names_from": sorted({n["path"] for n in names}),
         "limits": {
             "readme_lines": MAX_LINES,
             "prose_chars": MAX_PROSE,
@@ -147,7 +150,7 @@ def declaration(readme, description, taken_ids, readme_opt_in=False):
         "indexed": 0,
         "skipped": None,
     }
-    if not (title or prose or desc):
+    if not (title or prose or desc or names):
         coverage["skipped"] = "no_text" if (readme or description) else None
         return None, coverage
     if CAPABILITY_ID in taken_ids:
@@ -158,13 +161,22 @@ def declaration(readme, description, taken_ids, readme_opt_in=False):
         parts.append(f"README ({readme[0]}): {prose}")
     if desc:
         parts.append(f"Package description ({desc_path}): {desc}")
+    for n in names:
+        parts.append(f"Package name ({n['path']}): {n['name']}")
     coverage["indexed"] = 1
-    paths = [p for p in ((readme or ("",))[0], desc_path) if p]
+    paths = list(
+        dict.fromkeys(
+            p
+            for p in ((readme or ("",))[0], desc_path, *(n["path"] for n in names))
+            if p
+        )
+    )
     return {
         "paths": paths,
         "component": COMPONENT,
         "role": ROLE,
         "capability_id": CAPABILITY_ID,
-        "summary": title or _clean(desc or prose, MAX_TITLE),
+        "summary": title
+        or _clean(desc or prose or ", ".join(n["name"] for n in names), MAX_TITLE),
         "responsibility": " ".join(parts) or title,
     }, coverage

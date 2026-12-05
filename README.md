@@ -252,8 +252,8 @@ flowchart LR
   cannot identify is marked so and counted. Other arguments, `env` and `headers` are never stored. Counts and skips are in
   `coverage.mcp_servers`; rescan to gain them (`inventory_status` names `mcp_servers`).
 - What a project says it is: one `role: project` capability, `project-summary`
-  (`declared_project_summary`), from the `description` of a root `pyproject.toml` or
-  `package.json`, so a repository with no skill, plugin or hook can still be found. README text
+  (`declared_project_summary`), from the `description` and package `name` of a root
+  `pyproject.toml` or `package.json`, so a repository with no skill, plugin or hook can still be found. README text
   (top-level title and up to 600 characters of opening prose; badges, images, HTML, tables and code
   skipped) is added only with `scan --index-readme-summary`: default MCP sessions withhold README
   bodies, and this opt-in makes that opening visible to every session. The weakest evidence here,

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from org_context import cli, project_summary
+from org_context import cli, inventory_status, project_summary
 from org_context.capabilities import find_capabilities
 from org_context.inventory_context import Context
 
@@ -118,6 +118,54 @@ class ScanTests(unittest.TestCase):
         self.scan()
         (row,) = self.find("pdf")["results"]
         self.assertEqual(row["summary"], "PDF tool")
+
+    def test_a_project_is_found_by_its_declared_package_name(self):
+        # From a pilot: a project named for what it does ("...-lint-gate") was not found by "lint",
+        # because only its description was searched and the description did not repeat the word.
+        self.write(
+            "pyproject.toml",
+            '[project]\nname = "sample-lint-gate"\ndescription = "Checks artifacts"\n',
+        )
+        result = self.scan()
+        self.assertEqual(
+            result["coverage"]["project_summary"]["package_names_from"],
+            ["pyproject.toml"],
+        )
+        for query in ("lint", "sample-lint-gate", "checks"):
+            (row,) = self.find(query)["results"]
+            self.assertEqual(row["capability_id"], "project-summary", query)
+        self.assertEqual(row["summary"], "Checks artifacts")
+        self.assertIn(
+            "Package name (pyproject.toml): sample-lint-gate", row["responsibility"]
+        )
+        self.assertEqual([e["path"] for e in row["entrypoints"]], ["pyproject.toml"])
+        self.assertEqual(self.find("zzqxnotaword")["results"], [])
+
+    def test_a_name_alone_is_enough_to_be_found(self):
+        self.write("package.json", json.dumps({"name": "@acme/pdf-splitter"}))
+        self.scan()
+        (row,) = self.find("splitter")["results"]
+        self.assertEqual(row["summary"], "@acme/pdf-splitter")
+
+    def test_scans_without_package_names_are_flagged_for_rescan(self):
+        self.write("pyproject.toml", '[project]\nname = "a"\ndescription = "b"\n')
+        self.scan()
+        db = cli.connect(self.db_path)
+        try:
+            payload = json.loads(
+                db.execute("SELECT payload FROM scan_coverage").fetchone()[0]
+            )
+            del payload["project_summary"]["package_names_from"]
+            db.execute("UPDATE scan_coverage SET payload=?", (json.dumps(payload),))
+            db.commit()
+        finally:
+            db.close()
+        context = Context(self.db_path)
+        try:
+            status = inventory_status.status(context, {})
+        finally:
+            context.close()
+        self.assertIn("project_summary.package_names_from", json.dumps(status))
 
     def test_nothing_to_say_means_no_capability(self):
         self.write("requirements.txt", "requests\n")

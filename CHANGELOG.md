@@ -158,6 +158,11 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- `find_capabilities` finds a project by its declared package name: the `project-summary`
+  capability now includes the `name` of a root `pyproject.toml` or `package.json`, and a project
+  with a name but no description gets one. Found in a pilot where a project named for what it does
+  was not found by that word, because only its description was searched. Coverage
+  `project_summary.package_names_from`; `inventory_status` recommends a rescan for older scans
 - MCP server configurations: an option's value could be stored as the launcher's package or as a
   script path (`npx --registry X pkg` stored `X`; any argument ending `.py` was a script). Package
   and scripts are now read only by each launcher's known syntax, an unidentified package is marked

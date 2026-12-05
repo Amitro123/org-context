@@ -251,6 +251,10 @@ match for them. One capability per project, `role: project`, `capability_id: pro
 
 - Always: the `description` of a root `pyproject.toml` (`[project]`) or `package.json`, up to 300
   characters. It is declared metadata, like a plugin's description.
+- Always: the package `name` of a root `pyproject.toml` or `package.json`, as
+  `Package name (<path>): <name>` in `responsibility` (and as `summary` when nothing else is
+  declared), so a project is found by its own name: a project named for what it does was not found
+  by that word when its description did not repeat it.
 - Only with `scan --index-readme-summary`: the README's top-level title (`summary`) and up to 600
   characters of its opening prose (`responsibility`). Headings, badges, images, HTML tags, tables,
   rules and code blocks are skipped; list items and blockquotes are kept. Default MCP sessions
@@ -259,7 +263,7 @@ match for them. One capability per project, `role: project`, `capability_id: pro
 
 It is the author's self-description, the weakest evidence find_capabilities carries: not a declared
 interface and not verified. A declared capability of the same id wins. Coverage
-`coverage.project_summary` reports `readme_opt_in`, the files read, the limits and `skipped`
+`coverage.project_summary` reports `readme_opt_in`, the files read (`package_names_from` for names), the limits and `skipped`
 (`no_text`, `duplicate_capability_id`).
 
 ## 3. MCP tool: `find_capabilities`
