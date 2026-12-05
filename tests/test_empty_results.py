@@ -245,6 +245,7 @@ class FindCapabilitiesTests(Inventory):
                 "plugin_manifest": 0,
                 "extension_manifest": 0,
                 "hook_config": 0,
+                "mcp_config": 0,
                 "project_summary": 0,
             },
         )
@@ -279,6 +280,7 @@ class FindCapabilitiesTests(Inventory):
                 "plugin_manifest": 0,
                 "extension_manifest": 0,
                 "hook_config": 0,
+                "mcp_config": 0,
                 "project_summary": 0,
             },
         )

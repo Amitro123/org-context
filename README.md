@@ -132,7 +132,7 @@ frontmatter (`name`, `description`, `when_to_use` only), plugin manifests and br
 extension manifests; see
 [capability manifest](docs/CAPABILITY_MANIFEST.md); each result's `declaration_source` is
 `capability_manifest`, `declared_skill_frontmatter`, `declared_plugin_manifest` or
-`declared_extension_manifest`, `declared_hook_config` or `declared_project_summary`), and `get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
+`declared_extension_manifest`, `declared_hook_config`, `declared_mcp_config` or `declared_project_summary`), and `get_reference_blueprint`. `find_projects_using` pages declarations (limit 1..50,
 default 50); follow `next_offset` while `has_more` is true.
 The latter returns `not_available` for a real scanned project without a linked
 blueprint; it does not invent one. With `--wiki`, it returns the project's wiki
@@ -244,6 +244,12 @@ flowchart LR
   The rest of each command is never stored, so an inline value cannot leak into the inventory.
   `.claude/settings.local.json` is personal and not read. Skips are in `coverage.hooks`. Rescan to
   gain them (`inventory_status` names `hooks`).
+- MCP server configurations: `.mcp.json`, `plugins/*/.mcp.json`, `.cursor/mcp.json` and
+  `.vscode/mcp.json`. Each configured server becomes a `role: mcp-server` capability
+  (`declared_mcp_config`) named `mcp.<server>`, with its transport, program, the package a launcher
+  such as `npx` or `uvx` runs, script paths (checked for existence, not read) and a URL's host.
+  Other arguments, `env` and `headers` are never stored. Counts and skips are in
+  `coverage.mcp_servers`; rescan to gain them (`inventory_status` names `mcp_servers`).
 - What a project says it is: one `role: project` capability, `project-summary`
   (`declared_project_summary`), from the `description` of a root `pyproject.toml` or
   `package.json`, so a repository with no skill, plugin or hook can still be found. README text

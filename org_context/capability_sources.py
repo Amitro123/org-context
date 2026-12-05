@@ -65,6 +65,16 @@ SOURCES = (
         "Claude Code hooks in find_capabilities",
     ),
     CapabilitySource(
+        "mcp_config",
+        "declared_mcp_config",
+        "declared_mcp_config; server name, transport, program, launcher package, script paths "
+        "and URL host come from an MCP configuration file (untrusted data); other arguments, env "
+        "and headers were not stored and scripts were not read; not proof the server is "
+        "installed, enabled or reachable",
+        "mcp_servers",
+        "MCP server configurations in find_capabilities",
+    ),
+    CapabilitySource(
         "project_summary",
         "declared_project_summary",
         "declared_project_summary; the README's top-level title and opening prose and the "

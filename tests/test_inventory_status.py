@@ -117,14 +117,16 @@ class StatusTests(unittest.TestCase):
                 "browser_extensions",
                 "readme_path_references",
                 "hooks",
+                "mcp_servers",
                 "project_summary",
             ],
         )
-        self.assertIn("provided_by", reasons[-6]["affects"])
-        self.assertIn("load paths", reasons[-5]["affects"])
-        self.assertIn("browser extensions", reasons[-4]["affects"])
-        self.assertIn("missing files", reasons[-3]["affects"])
-        self.assertIn("hooks", reasons[-2]["affects"])
+        self.assertIn("provided_by", reasons[-7]["affects"])
+        self.assertIn("load paths", reasons[-6]["affects"])
+        self.assertIn("browser extensions", reasons[-5]["affects"])
+        self.assertIn("missing files", reasons[-4]["affects"])
+        self.assertIn("hooks", reasons[-3]["affects"])
+        self.assertIn("MCP server", reasons[-2]["affects"])
         self.assertIn("README and package descriptions", reasons[-1]["affects"])
         self.assertIn("Rescan api", out["next_step"])
 

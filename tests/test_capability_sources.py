@@ -51,6 +51,9 @@ FIXTURE = {
             }
         }
     ),
+    ".mcp.json": json.dumps(
+        {"mcpServers": {"zeta": {"command": "npx", "args": ["-y", "zeta-mcp"]}}}
+    ),
     "ext/manifest.json": json.dumps(
         {"manifest_version": 3, "name": "Zeta Ext", "description": "zeta"}
     ),

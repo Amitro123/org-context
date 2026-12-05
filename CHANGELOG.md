@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- MCP server configurations as capabilities (additive): `.mcp.json`, `plugins/*/.mcp.json`,
+  `.cursor/mcp.json` and `.vscode/mcp.json` servers become `role: mcp-server`,
+  `declared_mcp_config` capabilities with transport, program, launcher package, script paths and
+  URL host; other arguments, `env` and `headers` are not stored. Coverage `mcp_servers`, evidence
+  kind `mcp_config` (a new `evidence_kind` value, so the pinned contract gains one enum entry);
+  `inventory_status` recommends a rescan for older scans
 - `find_capabilities` `dependency_matches` (additive): when the full matches fit on one page, up to
   five declared packages whose name is a query word or has it as a part, ranked by projects, each
   with the `find_projects_using` call to run. Found in a value test where "MCP server" found

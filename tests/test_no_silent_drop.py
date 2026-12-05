@@ -6,12 +6,14 @@ mixed forms with known ground truth and fails on any declaration that disappears
 Synthetic inputs; seeds are fixed, ORG_CONTEXT_FUZZ_ITERATIONS raises the count.
 """
 
+import json
 import os
 import random
 import unittest
 from collections import Counter
+from pathlib import Path
 
-from org_context import cli
+from org_context import cli, mcp_config
 from org_context.ci_installs import ci_install_declarations
 
 ITERATIONS = max(300, int(os.environ.get("ORG_CONTEXT_FUZZ_ITERATIONS", "300")))
@@ -120,6 +122,40 @@ def _github(r, pkgs):
     return "\n".join(lines) + "\n"
 
 
+def _mcp_server(r, i):
+    """(entry, usable) for one MCP server in a random form."""
+    form = r.choice(
+        [
+            "npx",
+            "uvx",
+            "script",
+            "url",
+            "typed",
+            "env",
+            "no-command",
+            "bad-args",
+            "scalar",
+        ]
+    )
+    if form == "npx":
+        return {"command": "npx", "args": ["-y", f"pkg{i}-mcp"]}, True
+    if form == "uvx":
+        return {"command": "uvx", "args": [f"pkg{i}"], "env": {"K": "v"}}, True
+    if form == "script":
+        return {"command": "python", "args": [f"srv/s{i}.py"]}, True
+    if form == "url":
+        return {"url": f"https://h{i}.example.invalid/mcp"}, True
+    if form == "typed":
+        return {"type": "sse", "url": f"https://h{i}.example.invalid/sse"}, True
+    if form == "env":
+        return {"command": "node", "args": ["x.js"], "env": {"A": "b"}}, True
+    if form == "no-command":
+        return {"args": ["x"]}, False
+    if form == "bad-args":
+        return {"command": "node", "args": "x"}, False
+    return r.randint(0, 9), False
+
+
 class NoSilentDropTests(unittest.TestCase):
     def test_requirements_every_entry_is_a_row_or_a_note(self):
         for seed in range(ITERATIONS):
@@ -157,6 +193,29 @@ class NoSilentDropTests(unittest.TestCase):
             lost = [p for p in pkgs if p not in found]
             with self.subTest(seed=seed, text=text):
                 self.assertLessEqual(len(lost), sum(notes.values()), lost)
+
+    def test_mcp_every_server_is_a_capability_or_a_note(self):
+        for seed in range(ITERATIONS):
+            r = random.Random(seed)
+            count = (
+                r.randint(0, 6)
+                if r.random() < 0.9
+                else mcp_config.MAX_SERVERS_PER_FILE + 2
+            )
+            servers, usable = {}, 0
+            for i in range(count):
+                entry, ok = _mcp_server(r, i)
+                servers[f"server-{i}"] = entry
+                usable += ok
+            key = r.choice(["mcpServers", "servers"])
+            notes = Counter()
+            found = mcp_config.parse(
+                json.dumps({key: servers}).encode(), "", Path("."), notes
+            )
+            with self.subTest(seed=seed):
+                self.assertEqual(len(found) + sum(notes.values()), count)
+                if count <= mcp_config.MAX_SERVERS_PER_FILE:
+                    self.assertEqual(len(found), usable)
 
     def test_azure_every_install_is_a_row_or_a_note(self):
         self._check_ci("azure", _azure)
