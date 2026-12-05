@@ -158,6 +158,14 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- A wiki anchor whose file hash matches but whose `snippet_sha256` does not match the anchored
+  lines is `stale`, not `current` (it already failed lint L5); a reuse step on it now asks to
+  verify first. Found in an external code review
+- `find_capabilities` reads `dependency_matches` in the same read snapshot as `results`, so one
+  response never mixes two scans
+- `find_capabilities` near misses (`partial_matches`, `uncovered_tokens`, `dependency_matches`)
+  are also given when the matches exactly fill the first page; they were dropped at `total ==
+  limit` although `has_more` was false
 - Azure Pipelines installs in `powershell:` steps and in `inputs.script` of a `CmdLine`,
   `Bash` or `PowerShell` task are read; both were dropped without a count (other tasks' inputs
   stay data). Found

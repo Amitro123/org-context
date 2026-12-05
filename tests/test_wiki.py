@@ -858,6 +858,26 @@ class SnippetRelocationTests(WikiRepo):
         _, anchors = self.states()
         self.assertEqual(anchors["current"], 1)
 
+    def test_a_seal_that_disagrees_with_itself_is_not_current(self):
+        # The file is unchanged (its hash matches), but snippet_sha256 does not match the lines.
+        path = self.root / ".org-context/wiki/capabilities/record-batching.md"
+        self.set_page(path.read_text().replace(self.snippet, "0" * 64))
+        result, anchors = self.states()
+        self.assertIn("L5", {e["rule"] for e in result["errors"]})
+        self.assertEqual((anchors["current"], anchors["stale"]), (0, 1))
+        db_path = str(self.base / "inv.sqlite")
+        db = cli.connect(db_path)
+        pid = cli.scan(db, self.root)["project_id"]
+        db.close()
+        context = Context(db_path)
+        self.addCleanup(context.close)
+        served = wiki_tools.get_wiki_page(
+            context, {"project_id": pid, "page_id": "capabilities/record-batching"}
+        )
+        self.assertEqual(served["status"], "ok")  # still ingested: a lead, not hidden
+        self.assertEqual(served["trust"]["page_freshness"], "stale")
+        self.assertEqual([c["freshness"] for c in served["claims"]], ["stale"])
+
     def test_bad_snippet_declarations(self):
         text = (
             self.root / ".org-context/wiki/capabilities/record-batching.md"
