@@ -1151,9 +1151,8 @@ def scan(
         },
         "declared_package_names": declared_names,
     }
-    nested = nested_package_roots(root)
-    if nested["paths"]:
-        coverage["nested_package_roots_suggested"] = nested
+    # Always recorded, so an empty list says the search ran and found none.
+    coverage["nested_package_roots_suggested"] = nested_package_roots(root)
     wiki_rows, wiki_coverage = wiki_ingest.collect(root)
     if wiki_coverage is not None:
         coverage["wiki"] = wiki_coverage

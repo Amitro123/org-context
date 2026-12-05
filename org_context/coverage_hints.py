@@ -120,12 +120,14 @@ def suggestions(declarations_indexed=False):
 # --- Nested package roots: a monorepo's packages are not discovered, so suggest them. ---------
 
 PACKAGE_MANIFESTS = ("pyproject.toml", "package.json", "requirements.txt")
-# Conventional folders whose children are packages (packages/a, apps/web, services/api, libs/x).
-PACKAGE_CONTAINERS = ("packages", "apps", "services", "libs")
 SKIPPED_DIRS = frozenset(
     ["node_modules", "venv", ".venv", "vendor", "dist", "build", "site-packages"]
 )
-MAX_DIRS_LISTED = 200
+# Every folder is searched down to MAX_DEPTH levels, breadth first. Only conventional containers
+# (packages/, apps/, services/, libs/) were searched below the first level, so a monorepo laid out
+# as modules/<name> or samples/<group>/<name> got no suggestion at all.
+MAX_DEPTH = 4
+MAX_DIRS_LISTED = 2000
 MAX_SUGGESTED_ROOTS = 20
 NESTED_ROOTS_SEMANTICS = (
     "suggestions, not scan results: folders below this root that hold a package manifest. Nested "
@@ -155,23 +157,28 @@ def _child_dirs(path, budget):
 
 
 def nested_package_roots(root):
-    """Folders one level below root (two inside packages/, apps/, services/, libs/) that hold a
-    package manifest. Bounded; symlinks and hidden or vendored folders are never entered."""
+    """Folders up to MAX_DEPTH levels below root that hold a package manifest, shallowest first.
+    Bounded; symlinks and hidden or vendored folders are never entered."""
     budget = [MAX_DIRS_LISTED]
     found = []
-    for entry in _child_dirs(root, budget):
-        candidates = [entry]
-        if entry.name in PACKAGE_CONTAINERS:
-            candidates += _child_dirs(entry.path, budget)
-        for candidate in candidates:
+    level = _child_dirs(root, budget)
+    depth = 1
+    while level:
+        below = []
+        for entry in level:
             if any(
-                os.path.isfile(os.path.join(candidate.path, m))
-                and not os.path.islink(os.path.join(candidate.path, m))
+                os.path.isfile(os.path.join(entry.path, m))
+                and not os.path.islink(os.path.join(entry.path, m))
                 for m in PACKAGE_MANIFESTS
             ):
-                found.append(os.path.relpath(candidate.path, root).replace(os.sep, "/"))
+                found.append(os.path.relpath(entry.path, root).replace(os.sep, "/"))
+            if depth < MAX_DEPTH:
+                below += _child_dirs(entry.path, budget)
+        level = below
+        depth += 1
     return {
         "semantics": NESTED_ROOTS_SEMANTICS,
         "paths": found[:MAX_SUGGESTED_ROOTS],
+        "max_depth": MAX_DEPTH,
         "truncated": len(found) > MAX_SUGGESTED_ROOTS or budget[0] <= 0,
     }

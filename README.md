@@ -77,9 +77,9 @@ nothing matches it can return `near_miss_hints` (suggestions, not matches). A pa
 results can add `related_names`: other declared names containing the token (an npx binary and its
 package often differ). GitHub Actions are not dependencies, so workflows that reference one
 (`uses: owner/repo@ref`) come back in `workflow_action_matches`, matched on owner, repository or
-both. A scan of a root with package manifests one level down (two inside `packages/`, `apps/`,
-`services/`, `libs/`) adds `coverage.nested_package_roots_suggested`: folders to scan as their own
-roots. A root inside a git repository is named `<repository>/<prefix>` (`mono/tools`, not
+both. A scan records `coverage.nested_package_roots_suggested`: folders up to four levels below the
+root that hold a `pyproject.toml`, `package.json` or `requirements.txt`, to scan as their own roots
+(an empty `paths` means none were found; `truncated` means the bounded search stopped early). A root inside a git repository is named `<repository>/<prefix>` (`mono/tools`, not
 `tools`), so nested roots stay distinguishable across an organization; rescan to rename older
 ones. `provided_by` names scanned projects whose root `pyproject.toml` or
 `package.json` declares the searched package, so a dependency on an internal library points at
