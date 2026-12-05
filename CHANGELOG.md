@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `find_capabilities` `dependency_matches` (additive): when the full matches fit on one page, up to
+  five declared packages whose name is a query word or has it as a part, ranked by projects, each
+  with the `find_projects_using` call to run. Found in a value test where "MCP server" found
+  nothing although a project declared the `mcp` package
 - What a project says it is, as a capability (additive): one `role: project`, `project-summary`
   capability (`declared_project_summary`, evidence kind `project_summary`, coverage
   `project_summary`) from the root `pyproject.toml` or `package.json` description, plus the README's
