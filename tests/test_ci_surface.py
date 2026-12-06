@@ -172,9 +172,7 @@ class CiSurfaceScanTests(unittest.TestCase):
         self.assertEqual(result["uncovered_tokens"], ["gitleaks"])
         self.assertIn("not indexed", result["uncovered_semantics"])
         self.assertIn("not the same as not present", result["uncovered_semantics"])
-        self.assertTrue(
-            any("not indexed by design" in u for u in result["unknowns"])
-        )
+        self.assertTrue(any("not indexed by design" in u for u in result["unknowns"]))
 
     def test_a_two_word_query_gets_a_near_miss_not_a_silent_zero(self):
         # From a pilot: "eval gate" (two words) returned 0 hits while "eval" alone matched, with
@@ -321,7 +319,7 @@ class ExtractTests(unittest.TestCase):
         # ("raise_something_else") never becomes its own program.
         out = ci_surface.extract(
             "jobs:\n  a:\n    steps:\n      - run: |\n"
-            "          cat <<-\"DONE\" >> out.txt\n"
+            '          cat <<-"DONE" >> out.txt\n'
             "          raise_something_else\n"
             "          \tDONE\n"
             "          real-tool\n",

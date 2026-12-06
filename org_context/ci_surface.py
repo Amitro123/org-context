@@ -385,7 +385,9 @@ def extract(text, flavor):
 # A workflow's own name or filename can say "security" while it runs no scanner at all (bootstrap,
 # tests, lint): the name is the author's label, not verified against what the workflow invokes.
 # Bounded, known tool names only; absence from this list is not evidence a tool is unused elsewhere.
-_SECURITY_NAME_HINT = re.compile(r"secur|secret|vuln|sast|pentest|compliance", re.IGNORECASE)
+_SECURITY_NAME_HINT = re.compile(
+    r"secur|secret|vuln|sast|pentest|compliance", re.IGNORECASE
+)
 _KNOWN_SCANNER_TOOLS = frozenset(
     [
         "gitleaks",
