@@ -37,6 +37,8 @@ _COMMAND_WORD = re.compile(r"\b(?:pip3?|pipx|uv|npm|npx)\b")
 _ENV_ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 _SHELL_COMMENT = re.compile(r"\s#.*$")
 _EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
+# `<<EOF`, `<<-EOF`, `<<'EOF'`, `<<"EOF"`; never the `<<<` herestring operator.
+_HEREDOC = re.compile(r"(?<!<)<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 
 _PIP_REQ = {"-r", "--requirement", "-c", "--constraint"}
 _PIP_EDIT = {"-e", "--editable"}
@@ -445,7 +447,14 @@ def _script_bodies(text, flavor, notes):
 
 
 def _logical_lines(body):
-    """Drop comments, join backslash continuations (bounded)."""
+    """Drop comments, join backslash continuations (bounded).
+
+    Unchanged from before: a heredoc's body still reaches here as ordinary lines (ci_installs'
+    own `_SCRIPT_INSTALL` check relies on seeing code-as-text like `'pip', 'install'` inside one,
+    to count it honestly rather than extract it). A caller that instead wants each line read as
+    its own shell command (ci_surface, for the program it starts) skips heredoc bodies itself;
+    see `_HEREDOC` and `skip_heredocs` below.
+    """
     current = None
     joined = 0
     for raw in body:
@@ -464,6 +473,22 @@ def _logical_lines(body):
         current = None
     if current is not None:
         yield current
+
+
+def skip_heredocs(lines):
+    """Pass lines through unchanged, except a heredoc body (`<<EOF` ... `EOF`): skip every line
+    up to and including the matching delimiter, since it is data (often another language's
+    source, e.g. inline Python or JS), never a shell command. The opening line itself is kept."""
+    heredoc_delim = None
+    for line in lines:
+        if heredoc_delim is not None:
+            if line.strip() == heredoc_delim:
+                heredoc_delim = None
+            continue
+        match = _HEREDOC.search(line)
+        if match:
+            heredoc_delim = match.group(2)
+        yield line
 
 
 def _segments(line):

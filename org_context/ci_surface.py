@@ -370,7 +370,7 @@ def extract(text, flavor):
     for tokens, scalar in _walk(text):
         handler(tokens, scalar, out)
     for body in ci._script_bodies(text, flavor, Counter()):
-        for line in ci._logical_lines(body):
+        for line in ci.skip_heredocs(ci._logical_lines(body)):
             for segment in ci._segments(line):
                 tokens, _ = ci._tokens(segment)
                 _program(tokens, out)
@@ -380,6 +380,47 @@ def extract(text, flavor):
         "truncated": dict(sorted(out.truncated.items())),
         "program_target_not_identified": out.target_not_identified,
     }
+
+
+# A workflow's own name or filename can say "security" while it runs no scanner at all (bootstrap,
+# tests, lint): the name is the author's label, not verified against what the workflow invokes.
+# Bounded, known tool names only; absence from this list is not evidence a tool is unused elsewhere.
+_SECURITY_NAME_HINT = re.compile(
+    r"secur|secret|vuln|sast|pentest|compliance", re.IGNORECASE
+)
+_KNOWN_SCANNER_TOOLS = frozenset(
+    [
+        "gitleaks",
+        "semgrep",
+        "trivy",
+        "snyk",
+        "bandit",
+        "trufflehog",
+        "codeql",
+        "grype",
+        "sonar",
+        "sonarqube",
+        "sonar-scanner",
+        "checkov",
+        "tfsec",
+        "safety",
+        "dependency-check",
+        "nmap",
+        "zap",
+        "osv-scanner",
+    ]
+)
+NO_SCANNER_NOTE = (
+    "named security-related, but no recognized scanner tool is among the programs or images "
+    "read here; this is what the workflow actually invokes, not what its name suggests"
+)
+
+
+def _security_name_but_no_scanner(name_hint, surface):
+    if not name_hint or not _SECURITY_NAME_HINT.search(name_hint):
+        return False
+    haystack = " ".join(surface["programs"] + surface["images"]).lower()
+    return not any(tool in haystack for tool in _KNOWN_SCANNER_TOOLS)
 
 
 def describe(rel, surface, existing_paths):
@@ -400,6 +441,10 @@ def describe(rel, surface, existing_paths):
             parts.append(f"{label}: " + ", ".join(surface[key]))
     if existing_paths:
         parts.append("paths: " + ", ".join(existing_paths))
+    if (surface["programs"] or surface["images"]) and _security_name_but_no_scanner(
+        f"{summary} {rel}", surface
+    ):
+        parts.append(NO_SCANNER_NOTE)
     responsibility = f"CI {rel}; " + "; ".join(parts) if parts else f"CI {rel}"
     truncated = False
     if len(responsibility) > MAX_RESPONSIBILITY:
