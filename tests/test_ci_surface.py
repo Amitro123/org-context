@@ -146,6 +146,61 @@ class CiSurfaceScanTests(unittest.TestCase):
         # npx --registry <value>: the launcher's package is not identifiable, and is counted.
         self.assertEqual(cov["program_target_not_identified"], 1)
 
+    def test_a_tool_named_only_in_values_is_uncovered_not_absent(self):
+        # From a pilot: a scanner named only in an env var and a curl/tar install, never as a
+        # command's own first word, is a coverage gap, not evidence the repo doesn't use it.
+        self.write(
+            ".github/workflows/bootstrap.yml",
+            "name: Bootstrap\n"
+            "on: push\n"
+            "jobs:\n"
+            "  setup:\n"
+            "    env:\n"
+            "      GITLEAKS_VERSION: 8.18.0\n"
+            "    steps:\n"
+            "      - run: |\n"
+            "          curl -L https://github.com/gitleaks/gitleaks/releases/download/v8/gitleaks.tar.gz -o g.tar.gz\n"
+            "          tar -xzf g.tar.gz\n",
+        )
+        self.scan()
+        context = Context(self.db_path)
+        try:
+            result = find_capabilities(context, {"query": "gitleaks"})
+        finally:
+            context.close()
+        self.assertEqual(result["results"], [])
+        self.assertEqual(result["uncovered_tokens"], ["gitleaks"])
+        self.assertIn("not indexed", result["uncovered_semantics"])
+        self.assertIn("not the same as not present", result["uncovered_semantics"])
+        self.assertTrue(
+            any("not indexed by design" in u for u in result["unknowns"])
+        )
+
+    def test_a_two_word_query_gets_a_near_miss_not_a_silent_zero(self):
+        # From a pilot: "eval gate" (two words) returned 0 hits while "eval" alone matched, with
+        # no signal that one word of the query was the gap, not the whole query.
+        self.write(
+            ".github/workflows/governance-eval.yml",
+            "name: Governance eval\n"
+            "on: push\n"
+            "jobs:\n"
+            "  evaluation:\n"
+            "    name: evaluation (in-tree-eval)\n"
+            "    steps:\n"
+            "      - run: pytest modules/evaluation\n",
+        )
+        self.scan()
+        context = Context(self.db_path)
+        try:
+            out = find_capabilities(context, {"query": "eval gate"})
+        finally:
+            context.close()
+        self.assertEqual(out["results"], [])
+        self.assertIn("uncovered_tokens", out)
+        self.assertIn("gate", out["uncovered_tokens"])
+        partial_ids = [p["capability_id"] for p in out.get("partial_matches", [])]
+        self.assertIn("ci.governance-eval", partial_ids)
+
     def test_values_are_never_stored_or_served(self):
         self.fixture()
         result = self.scan()
@@ -242,6 +297,68 @@ class ExtractTests(unittest.TestCase):
         )
         self.assertEqual(out["images"], [])
         self.assertEqual(out["program_target_not_identified"], 1)
+
+    def test_heredoc_body_is_not_read_as_commands(self):
+        # From a pilot: a step wrote an inline Python failure body via a heredoc, then posted
+        # it with gh. The heredoc's own source (import, raise, payload, continue, the local
+        # def name, and its EOF marker) is data, not a program.
+        out = ci_surface.extract(
+            "jobs:\n  a:\n    steps:\n      - run: |\n"
+            "          python - <<'EOF'\n"
+            "          import sys\n"
+            "          payload = {}\n"
+            "          def write_failure_body():\n"
+            "              raise SystemExit(1)\n"
+            "          continue\n"
+            "          EOF\n"
+            "          gh pr comment 1 --body x\n",
+            "github",
+        )
+        self.assertEqual(out["programs"], ["python", "gh"])
+
+    def test_heredoc_with_dash_and_quoted_delimiter_is_skipped(self):
+        # "cat" is a filtered builtin regardless; what matters is that the heredoc body
+        # ("raise_something_else") never becomes its own program.
+        out = ci_surface.extract(
+            "jobs:\n  a:\n    steps:\n      - run: |\n"
+            "          cat <<-\"DONE\" >> out.txt\n"
+            "          raise_something_else\n"
+            "          \tDONE\n"
+            "          real-tool\n",
+            "github",
+        )
+        self.assertEqual(out["programs"], ["real-tool"])
+
+    def test_security_named_workflow_without_a_scanner_is_described_accurately(self):
+        # From a pilot: `governance-security.yml` is security-named but only bootstraps, tests
+        # and lints; org-context's own programs list already said so, but nothing called that
+        # out, so an agent trusting the title alone would name the wrong component.
+        summary, responsibility, _ = ci_surface.describe(
+            ".github/workflows/governance-security.yml",
+            ci_surface.extract(
+                "name: Governance security\non: push\njobs:\n  check:\n    steps:\n"
+                "      - run: pip install -r requirements.txt\n"
+                "      - run: pytest -q\n"
+                "      - run: ruff check .\n",
+                "github",
+            ),
+            [],
+        )
+        self.assertEqual(summary, "Governance security")
+        self.assertIn("no recognized scanner tool", responsibility)
+        self.assertIn("pytest", responsibility)
+
+    def test_security_named_workflow_with_a_scanner_gets_no_caveat(self):
+        _, responsibility, _ = ci_surface.describe(
+            ".github/workflows/security.yml",
+            ci_surface.extract(
+                "name: Security\non: push\njobs:\n  scan:\n    steps:\n"
+                "      - run: semgrep --config auto\n",
+                "github",
+            ),
+            [],
+        )
+        self.assertNotIn("no recognized scanner tool", responsibility)
 
     def test_on_as_a_list_or_scalar(self):
         for text, events in (

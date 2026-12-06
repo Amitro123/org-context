@@ -249,8 +249,11 @@ PARTIAL_SEMANTICS = (
     "not a match. Read the summary, or query again with the words it uses."
 )
 UNCOVERED_SEMANTICS = (
-    "query tokens found in no capability in scope (declared text, paths or symbols); try "
-    "another word for them, or the declarations do not mention them"
+    "query tokens found in no capability in scope (declared text, paths or symbols): not indexed, "
+    "which is not the same as not present. For a CI workflow or pipeline this also covers a tool "
+    "named only in a value (env, with/inputs, an if expression, a URL, or a command argument such "
+    "as a curl/tar install or docker image tag), which is never stored; try another word for them, "
+    "open the workflow file directly, or the declarations do not mention them"
 )
 MAX_DEPENDENCY_MATCHES = 5
 DEPENDENCY_SEMANTICS = (
@@ -672,6 +675,13 @@ def find_capabilities(context: Any, args: dict[str, Any]) -> dict[str, Any]:
                 "An empty result is a coverage limit, not evidence that a capability, OpenTelemetry or "
                 "collector configuration, or infrastructure does not exist: configuration and IaC files "
                 "(collector YAML, Bicep, Dockerfiles) are not indexed"
+            ),
+            (
+                "A CI workflow or pipeline is read structurally only: env values, with/inputs values, "
+                "if expressions, secrets, URLs, and command arguments (a tool name inside a curl/tar "
+                "install, an env var name, a docker image tag) are not indexed by design, even when "
+                "the workflow uses that tool. A query word absent from the result can still be true of "
+                "the repository's CI; inspect the workflow file directly before concluding otherwise"
             ),
         ],
         **(
