@@ -10,11 +10,15 @@ import re
 import unittest
 from pathlib import Path
 
+from org_context.ci_surface import ROLE as CI_WORKFLOW_ROLE
+from org_context.hook_config import ROLE as HOOK_ROLE
+from org_context.mcp_config import ROLE as MCP_SERVER_ROLE
 from org_context.mcp_server import Session
 from org_context.skill_frontmatter import LIBRARY_PATTERNS, SKILL_PATTERNS
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
+CURSOR_MCP = ROOT / "docs" / "CURSOR_MCP.md"
 NUMBERS = {
     w: i
     for i, w in enumerate(
@@ -120,6 +124,24 @@ class DocsMatchCodeTests(unittest.TestCase):
             "its tool count: six by default, seven with `--evidence-pages`, eight with `--wiki`",
         ):
             self.assertIsNotNone(TOOL_COUNT.search(phrase), phrase)
+
+    def test_cursor_mcp_states_what_is_indexed(self):
+        text = read(CURSOR_MCP).lower()
+        for not_indexed in ("bicep", "dockerfile", "collector", "opentelemetry"):
+            self.assertIn(
+                not_indexed,
+                text,
+                f"docs/CURSOR_MCP.md does not say {not_indexed} is not indexed",
+            )
+        roles = {HOOK_ROLE, MCP_SERVER_ROLE, CI_WORKFLOW_ROLE} | {
+            role for _, role in SKILL_PATTERNS
+        }
+        for role in roles:
+            self.assertIn(
+                role.lower(),
+                text,
+                f"docs/CURSOR_MCP.md does not name the role {role!r}",
+            )
 
 
 if __name__ == "__main__":

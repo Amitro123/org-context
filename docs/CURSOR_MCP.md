@@ -71,6 +71,24 @@ root; `name` already reflects this as `<repository>/<prefix>` for a subdirectory
 an agent infers the relationship; `project_card`'s `git_root_relation` and `git_relative_prefix`
 are what to inspect.
 
+## What is indexed
+
+Collector and OpenTelemetry YAML, Bicep and Dockerfiles are never indexed: configuration and IaC
+files are out of scope by design, not a bug. An empty `find_capabilities` result never means one
+of these does not exist; read the file directly.
+
+A role is 0 unless the repository declares it in a manifest org-context reads. Declarations come
+only from:
+
+- `role: hook` — `.claude/settings.json`, `hooks/hooks.json` or `plugins/*/hooks/hooks.json`
+- `role: mcp-server` — `.mcp.json`, `plugins/*/.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`
+- `role: skill` — `skills/*/SKILL.md`, `plugins/*/skills/*/SKILL.md` or `.claude/skills/*/SKILL.md`
+- `role: agent` — `agents/*.md`, `plugins/*/agents/*.md` or `.claude/agents/*.md`
+- `role: ci-workflow` — `.github/workflows/*.yml`/`*.yaml` or `azure-pipelines*.yml`/`*.yaml`
+
+See the README's "Implemented local pilot" section for each source's full detail (what each
+manifest's fields mean, size limits, what is checked but not read).
+
 ## Optional discovery skill
 
 Use [org-context-discovery](../skills/org-context-discovery/SKILL.md) when an
