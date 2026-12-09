@@ -35,9 +35,13 @@ NUMBERS = {
         ]
     )
 }
+_NUMBER = "|".join(NUMBERS) + r"|\d+"
 TOOL_COUNT = re.compile(
-    r"\b(" + "|".join(NUMBERS) + r"|\d+)\s+(?:default\s+)?(?:metadata-only\s+)?"
-    r"(?:MCP\s+)?tools\b",
+    r"\b(?P<n>" + _NUMBER + r")\s+(?:default\s+)?(?:metadata-only\s+)?"
+    r"(?:MCP\s+)?tools\b"
+    # "its tool count: six by default, ..." names a count without the word "tools"
+    # following the number; this alternative catches that phrasing too.
+    r"|tool\s+count:?\s+(?P<n2>" + _NUMBER + r")\b",
     re.IGNORECASE,
 )
 
@@ -95,7 +99,7 @@ class DocsMatchCodeTests(unittest.TestCase):
         for doc in prose_files():
             for line_no, line in enumerate(read(doc).splitlines(), 1):
                 for match in TOOL_COUNT.finditer(line):
-                    word = match.group(1).lower()
+                    word = (match.group("n") or match.group("n2")).lower()
                     count = NUMBERS.get(word, int(word) if word.isdigit() else -1)
                     if count not in valid:
                         wrong.append(
@@ -113,6 +117,7 @@ class DocsMatchCodeTests(unittest.TestCase):
             "five tools by default",
             "has six tools",
             "6 default metadata-only tools",
+            "its tool count: six by default, seven with `--evidence-pages`, eight with `--wiki`",
         ):
             self.assertIsNotNone(TOOL_COUNT.search(phrase), phrase)
 

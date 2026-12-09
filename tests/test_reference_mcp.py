@@ -124,7 +124,7 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(s.handle(call("shell", {}))["error"]["code"], -32602)
         self.assertEqual(s.handle(call([], {}))["error"]["code"], -32602)
 
-    def test_lifecycle_and_five_tools(self):
+    def test_lifecycle_and_default_tool_names(self):
         s = Session(self.context)
         self.assertIn(
             "error", s.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})

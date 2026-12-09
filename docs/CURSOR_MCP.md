@@ -30,8 +30,8 @@ Cursor reads this file only from `.cursor/mcp.json` inside the folder that is op
 workspace. Open that folder itself (File → Open Folder), not a parent folder and not `.cursor`;
 the window title shows its name. A project server also has to be enabled: in Cursor's settings
 (Customize, MCPs; older versions call it MCP or Tools & Integrations) find `org-context` and turn
-it on until it shows a green dot and its tool count: six by default, seven with
-`--evidence-pages`, eight with `--wiki`.
+it on until it shows a green dot and its tool count: 7 by default, 8 with `--evidence-pages`,
+9 with `--wiki`, 10 with both.
 
 On Windows use absolute Windows paths and escape backslashes in JSON. After
 adding or changing the entry, use Reload Window (or restart the MCP server) in
