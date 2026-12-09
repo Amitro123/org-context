@@ -4,7 +4,28 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Breaking
+- `org_context.cli scan`'s default stdout is now a compact per-project summary (counts,
+  `declarations_omitted`, `evidence_by_kind`, `git_root_relation`/`git_relative_prefix`)
+  instead of the full per-file coverage detail; a script that parses the previous full shape
+  needs `--verbose`, which reproduces it exactly. The database and MCP tool responses are
+  unchanged. Found in a pilot where a scan of a single near-empty repository already printed
+  over 250 lines of JSON, mostly fixed-shape semantics text that repeats on every scan
+
 ### Added
+- `inventory_status` and `list_projects` report `db_file` (additive): the database's own file
+  name, not its path, alongside each project's `project_id`, `scan_root` and `commit`, so an agent
+  can tell apart two workspaces that register an MCP server under the same name against two
+  different databases. Found in a pilot where nothing distinguished which inventory a same-named
+  server registration was actually answering from
+- `find_capabilities` accepts a role-only query (additive): `query` is no longer required when
+  `role` is given, returning every declared capability of that role instead of needing a dummy
+  query token; `query`'s pinned `inputSchema` drops `minLength: 1`, and the schema's unconditional
+  `required: [query]` is dropped entirely rather than replaced with a top-level `anyOf`, which some
+  clients reject on a tool's `inputSchema` root. "query required unless role is given" is enforced
+  at runtime (`ValueError`) instead. Behaviour is unchanged when `query` is given, with or without
+  `role`. Found in a pilot where listing every capability of one role needed an unrelated dummy
+  query word
 - CI workflows and pipelines as capabilities (additive): each `.github/workflows/*.yml` and
   `azure-pipelines*.yml` at the scanned root becomes a `role: ci-workflow`,
   `declared_ci_workflow` capability (`ci.<file>`) listing its trigger events, job and step names,

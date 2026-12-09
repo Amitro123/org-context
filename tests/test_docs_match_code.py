@@ -10,11 +10,17 @@ import re
 import unittest
 from pathlib import Path
 
+from org_context.ci_surface import ROLE as CI_WORKFLOW_ROLE
+from org_context.hook_config import PATTERNS as HOOK_PATTERNS
+from org_context.hook_config import ROLE as HOOK_ROLE
+from org_context.mcp_config import PATTERNS as MCP_SERVER_PATTERNS
+from org_context.mcp_config import ROLE as MCP_SERVER_ROLE
 from org_context.mcp_server import Session
 from org_context.skill_frontmatter import LIBRARY_PATTERNS, SKILL_PATTERNS
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
+CURSOR_MCP = ROOT / "docs" / "CURSOR_MCP.md"
 NUMBERS = {
     w: i
     for i, w in enumerate(
@@ -35,9 +41,13 @@ NUMBERS = {
         ]
     )
 }
+_NUMBER = "|".join(NUMBERS) + r"|\d+"
 TOOL_COUNT = re.compile(
-    r"\b(" + "|".join(NUMBERS) + r"|\d+)\s+(?:default\s+)?(?:metadata-only\s+)?"
-    r"(?:MCP\s+)?tools\b",
+    r"\b(?P<n>" + _NUMBER + r")\s+(?:default\s+)?(?:metadata-only\s+)?"
+    r"(?:MCP\s+)?tools\b"
+    # "its tool count: six by default, ..." names a count without the word "tools"
+    # following the number; this alternative catches that phrasing too.
+    r"|tool\s+count:?\s+(?P<n2>" + _NUMBER + r")\b",
     re.IGNORECASE,
 )
 
@@ -95,7 +105,7 @@ class DocsMatchCodeTests(unittest.TestCase):
         for doc in prose_files():
             for line_no, line in enumerate(read(doc).splitlines(), 1):
                 for match in TOOL_COUNT.finditer(line):
-                    word = match.group(1).lower()
+                    word = (match.group("n") or match.group("n2")).lower()
                     count = NUMBERS.get(word, int(word) if word.isdigit() else -1)
                     if count not in valid:
                         wrong.append(
@@ -113,8 +123,42 @@ class DocsMatchCodeTests(unittest.TestCase):
             "five tools by default",
             "has six tools",
             "6 default metadata-only tools",
+            "its tool count: six by default, seven with `--evidence-pages`, eight with `--wiki`",
         ):
             self.assertIsNotNone(TOOL_COUNT.search(phrase), phrase)
+
+    def test_cursor_mcp_states_what_is_indexed(self):
+        text = read(CURSOR_MCP).lower()
+        for not_indexed in ("bicep", "dockerfile", "collector", "opentelemetry"):
+            self.assertIn(
+                not_indexed,
+                text,
+                f"docs/CURSOR_MCP.md does not say {not_indexed} is not indexed",
+            )
+        roles = {HOOK_ROLE, MCP_SERVER_ROLE, CI_WORKFLOW_ROLE} | {
+            role for _, role in SKILL_PATTERNS
+        }
+        for role in roles:
+            self.assertIn(
+                role.lower(),
+                text,
+                f"docs/CURSOR_MCP.md does not name the role {role!r}",
+            )
+        # Pin the path patterns too, so a source added by pattern (not just by role
+        # string) can't silently drop out of "what is indexed" the way the skill
+        # library patterns (LIBRARY_PATTERNS) did.
+        raw_text = read(CURSOR_MCP)
+        for pattern in (
+            list(HOOK_PATTERNS)
+            + list(MCP_SERVER_PATTERNS)
+            + [p for p, _ in SKILL_PATTERNS]
+            + list(LIBRARY_PATTERNS)
+        ):
+            self.assertIn(
+                pattern,
+                raw_text,
+                f"docs/CURSOR_MCP.md does not mention the path pattern {pattern!r}",
+            )
 
 
 if __name__ == "__main__":

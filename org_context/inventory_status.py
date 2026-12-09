@@ -58,7 +58,7 @@ def _count(context, table):
     return context.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
 
-def _rescan_reasons(payload):
+def rescan_reasons(payload):
     if payload is None:
         return [{"missing": "scan coverage", "affects": "every coverage statement"}]
     reasons = []
@@ -130,6 +130,7 @@ def status(context, args: dict[str, Any]) -> dict[str, Any]:
             **SNAPSHOT_LIMITS,
             "status": "ok",
             "ready": False,
+            "db_file": context.db_path.name,
             "totals": {"projects": 0},
             "projects": [],
             "has_more": False,
@@ -170,7 +171,7 @@ def status(context, args: dict[str, Any]) -> dict[str, Any]:
                 "scan_root": row["root"],
                 "commit": row["commit_sha"],
                 "scanned_at": row["scanned_at"],
-                "rescan_recommended": _rescan_reasons(payload),
+                "rescan_recommended": rescan_reasons(payload),
                 "wiki": wiki.get(row["id"]),
             }
         )
@@ -180,6 +181,7 @@ def status(context, args: dict[str, Any]) -> dict[str, Any]:
         **SNAPSHOT_LIMITS,
         "status": "ok",
         "ready": ready,
+        "db_file": context.db_path.name,
         "totals": totals,
         "projects": projects,
         "has_more": has_more,

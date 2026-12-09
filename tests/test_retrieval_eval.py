@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from org_context.cli import connect, scan
 from org_context.retrieval_eval import evaluate, main, pointer, read_cases, validate
 
 
@@ -118,6 +119,37 @@ class RetrievalEvalTests(unittest.TestCase):
             2,
         )
         self.assertEqual(before, self.path.read_bytes())
+
+    def test_main_runs_list_projects_against_a_real_scan(self):
+        """main() dispatches to the real discovery.call, not the query_double; a
+        context built without db_path (as list_projects now requires) would
+        surface here as status ERROR / exit 1, not in a fake-only test."""
+        repo = self.root / "svc"
+        repo.mkdir()
+        (repo / "pyproject.toml").write_text(
+            '[project]\nname = "svc"\n', encoding="utf-8"
+        )
+        scan_db_path = self.root / "scan.sqlite"
+        scan_db = connect(str(scan_db_path))
+        scan(scan_db, repo)
+        scan_db.commit()
+        scan_db.close()
+        case = self.root / "cases.json"
+        case.write_text(json.dumps(self.doc(expected=1)), encoding="utf-8")
+        output = self.root / "report.json"
+        rc = main(
+            [
+                "--db",
+                str(scan_db_path),
+                "--cases",
+                str(case),
+                "--output",
+                str(output),
+            ]
+        )
+        report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(report["cases"][0]["status"], "PASS")
+        self.assertEqual(rc, 0)
 
 
 if __name__ == "__main__":

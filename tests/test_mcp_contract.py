@@ -38,3 +38,14 @@ class McpContractTests(unittest.TestCase):
         # Opt-in tools are only ever added after the default set, never in place of it.
         names = [t["name"] for t in current()["tools"]]
         self.assertEqual(names[: len(TOOLS)], [t["name"] for t in TOOLS])
+
+    def test_no_tool_schema_uses_top_level_composition_keywords(self):
+        # anyOf/oneOf/allOf at a tool's inputSchema root is rejected by some clients
+        # (e.g. the Anthropic Messages API); enforce "required unless" at runtime instead.
+        for tool in current()["tools"]:
+            for keyword in ("anyOf", "oneOf", "allOf"):
+                self.assertNotIn(
+                    keyword,
+                    tool["inputSchema"],
+                    f"{tool['name']}'s inputSchema uses top-level {keyword}",
+                )

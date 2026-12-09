@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -145,6 +146,86 @@ class InventoryTests(unittest.TestCase):
             all(e["source"] in ids and e["target"] in ids for e in g["edges"])
         )
 
+    def _write_repo_with_a_dependency_and_a_capability(self):
+        self.write("requirements.txt", "requests\n")
+        self.write(
+            "org-context.manifest.json",
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "component": "svc",
+                    "role": "service",
+                    "capabilities": [
+                        {
+                            "id": "svc-main",
+                            "summary": "Does the thing",
+                            "responsibility": "Runs the thing",
+                            "entrypoints": [{"path": "requirements.txt"}],
+                            "references": [],
+                            "out_of_scope": [],
+                        }
+                    ],
+                }
+            ),
+        )
+
+    def test_list_counts_adds_coverage_counts_and_rescan_recommended(self):
+        self._write_repo_with_a_dependency_and_a_capability()
+        db_path = str(self.root / "index.sqlite")
+        scan_db = connect(db_path)
+        try:
+            scan(scan_db, self.repo)
+        finally:
+            scan_db.close()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["--db", db_path, "list", "--counts"]), 0)
+        entry = json.loads(out.getvalue())[0]
+        for key in ("id", "name", "root", "commit_sha", "scanned_at"):
+            self.assertIn(key, entry)
+        self.assertEqual(entry["evidence_count"], 2)
+        self.assertEqual(entry["dependency_count"], 1)
+        self.assertEqual(entry["capability_count"], 1)
+        self.assertIsInstance(entry["rescan_recommended"], list)
+
+    def test_list_without_counts_is_unchanged(self):
+        self._write_repo_with_a_dependency_and_a_capability()
+        db_path = str(self.root / "index.sqlite")
+        scan_db = connect(db_path)
+        try:
+            scan(scan_db, self.repo)
+        finally:
+            scan_db.close()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["--db", db_path, "list"]), 0)
+        entry = json.loads(out.getvalue())[0]
+        self.assertEqual(set(entry), {"id", "name", "root", "commit_sha", "scanned_at"})
+
+    def test_list_counts_on_a_pre_capabilities_database_defaults_missing_counts_to_zero(
+        self,
+    ):
+        """An inventory scanned before the capabilities table existed has no such table
+        until it is rescanned; list --counts must report 0, not crash."""
+        db_path = str(self.root / "legacy.sqlite")
+        legacy = sqlite3.connect(db_path)
+        legacy.executescript(
+            "CREATE TABLE projects(id TEXT PRIMARY KEY,name TEXT,root TEXT UNIQUE,commit_sha TEXT,scanned_at TEXT);"
+            "CREATE TABLE evidence(id TEXT PRIMARY KEY,project_id TEXT,path TEXT,sha256 TEXT,kind TEXT,method TEXT,content TEXT);"
+            "CREATE TABLE dependencies(project_id TEXT,ecosystem TEXT,name TEXT,specification TEXT,scope TEXT,evidence_id TEXT);"
+            "INSERT INTO projects VALUES('p1','svc','/svc','abc','2026-01-01T00:00:00Z');"
+            "INSERT INTO evidence VALUES('e1','p1','requirements.txt','sha','manifest','static',NULL);"
+        )
+        legacy.commit()
+        legacy.close()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["--db", db_path, "list", "--counts"]), 0)
+        entry = json.loads(out.getvalue())[0]
+        self.assertEqual(entry["evidence_count"], 1)
+        self.assertEqual(entry["dependency_count"], 0)
+        self.assertEqual(entry["capability_count"], 0)
+
     def test_scan_validates_roots_before_creating_db(self):
         """M-02: scan /does-not-exist must not leave a schema-only sqlite file."""
         db_path = self.root / "nodb.sqlite"
@@ -169,6 +250,66 @@ class InventoryTests(unittest.TestCase):
             if o["reason"] == "field_truncated"
         ]
         self.assertGreaterEqual(len(truncated), 2)
+
+    def _write_repo_with_omitted_declaration(self):
+        """A dependency manifest plus a plugin manifest with a truncated (omitted) field."""
+        self.write("requirements.txt", "requests\n")
+        (self.repo / ".claude-plugin").mkdir()
+        (self.repo / ".claude-plugin" / "plugin.json").write_text(
+            json.dumps(
+                {"name": "x" * 2000, "description": "d" * 2000, "version": "1.0"}
+            ),
+            encoding="utf-8",
+        )
+
+    def test_scan_cli_default_is_compact(self):
+        """CLI scan's default stdout is a compact summary, not the full per-file coverage."""
+        self._write_repo_with_omitted_declaration()
+        db_path = str(self.root / "index.sqlite")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["--db", db_path, "scan", str(self.repo)]), 0)
+        entry = json.loads(out.getvalue())[0]
+        for key in (
+            "project_id",
+            "name",
+            "evidence_count",
+            "dependency_count",
+            "declaration_count",
+            "capability_count",
+            "wiki_page_count",
+        ):
+            self.assertIn(key, entry)
+        # The oversized plugin.json name and description each truncate (test_plugin_truncation_
+        # recorded pins this fixture at >=2 truncated fields).
+        self.assertEqual(entry["declarations_omitted"], 2)
+        self.assertEqual(
+            entry["evidence_by_kind"], {"manifest": 1, "plugin_manifest": 1}
+        )
+        self.assertNotIn("declarations_by_kind", entry)
+        self.assertIn("git_root_relation", entry)
+        self.assertIn("git_relative_prefix", entry)
+        self.assertNotIn("coverage", entry)
+
+    def test_scan_cli_verbose_matches_library_result(self):
+        """--verbose reproduces exactly what scan() itself returns, unchanged."""
+        self._write_repo_with_omitted_declaration()
+        db_path = str(self.root / "index.sqlite")
+        scan_db = connect(db_path)
+        try:
+            library_result = scan(scan_db, self.repo)
+        finally:
+            scan_db.close()
+        # scan() mutates the on-disk db in place; rescanning the identical repo through the CLI
+        # into a second db keeps the two results independent for the byte-for-byte comparison.
+        db_path_2 = str(self.root / "index2.sqlite")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(
+                main(["--db", db_path_2, "scan", str(self.repo), "--verbose"]), 0
+            )
+        entry = json.loads(out.getvalue())[0]
+        self.assertEqual(entry, library_result)
 
     def test_version_constants_centralised(self):
         """M-03: version constants are consistent and centralised."""

@@ -5,8 +5,8 @@ page_type: component
 summary: Serves the scanned SQLite inventory to coding agents over newline-delimited JSON-RPC on stdio, read-only, with opt-in tools behind flags.
 tags: [mcp, json-rpc, stdio, sqlite, read-only]
 related_pages: [capabilities/untrusted-text-fencing, blueprints/read-only-stdio-mcp-server]
-source_commit: c3fc641052a11b56248251cd471426f99764a697
-generated_at: 2026-12-05T12:08:03Z
+source_commit: 2f89dd06c39cadc989734263e40e672b23d7bf38
+generated_at: 2026-12-09T18:53:43Z
 generator: org-context-wiki@1
 claims:
   - id: stdio-framing
@@ -31,8 +31,8 @@ claims:
     anchors:
       - path: org_context/inventory_context.py
         lines: [58, 64]
-        sha256: f0a94542771bdc7998fcbaad9838d411783438ec77d1c031c5b3cdc661ab5b6f
-        snippet_sha256: af713a98b893e432cb2f221b33aa6d0594cd6475a5ae3171ea258c617f02a9d4
+        sha256: 6a79f28bc004eb69bafc6b506a24c87c57b6e2a0e5df7cd7fb89a86c12583349
+        snippet_sha256: 1f02d0dfa9baaf497cad45f4a94595024b768659f621ac853086d7cefcdae19a
   - id: stderr-logging
     kind: configures
     statement: Logging goes to stderr because stdout carries the protocol.

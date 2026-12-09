@@ -234,7 +234,9 @@ def main(argv=None):
             raise ValueError("Expected a scanned inventory database")
         from .discovery import call
 
-        report = evaluate(SimpleNamespace(db=db, tables=tables), doc, call)
+        report = evaluate(
+            SimpleNamespace(db=db, tables=tables, db_path=dbpath), doc, call
+        )
         report["case_file_sha256"] = sha
         text = json.dumps(report, indent=2, ensure_ascii=True) + "\n"
         if a.output:

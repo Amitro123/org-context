@@ -34,6 +34,7 @@ from .capabilities import MANIFEST_FILENAME, parse_capability_manifest
 from .ci_installs import NPM_NAME, SPEC, ci_install_declarations, normalize
 from .coverage_hints import nested_package_roots, path_mentions
 from .discovery import dependency_where
+from .inventory_status import rescan_reasons
 from .limits import MAX_CONTENT_BYTES as MAX_BYTES
 from .validation import validate_relpath
 from .workflow_refs import pipeline_metadata
@@ -1287,6 +1288,32 @@ def scan(
     }
 
 
+def summarize_scan_result(
+    db: sqlite3.Connection, result: dict[str, Any]
+) -> dict[str, Any]:
+    """The compact scan summary `main()` prints by default: counts, not the full per-file detail."""
+    coverage = result["coverage"]
+    by_kind = dict(
+        db.execute(
+            "SELECT kind, COUNT(*) FROM evidence WHERE project_id=? GROUP BY kind",
+            (result["project_id"],),
+        )
+    )
+    return {
+        "project_id": result["project_id"],
+        "name": result["name"],
+        "evidence_count": result["evidence_count"],
+        "dependency_count": result["dependency_count"],
+        "declaration_count": result["declaration_count"],
+        "capability_count": result["capability_count"],
+        "wiki_page_count": result["wiki_page_count"],
+        "declarations_omitted": len(coverage["omitted_declarations"]),
+        "evidence_by_kind": by_kind,
+        "git_root_relation": coverage["git_root_relation"],
+        "git_relative_prefix": coverage["git_relative_prefix"],
+    }
+
+
 def show(
     db: sqlite3.Connection,
     value: str,
@@ -1466,7 +1493,18 @@ def main(argv=None):
         "for find_capabilities; that text is then visible to every MCP session, not only with "
         "--evidence-pages",
     )
-    sub.add_parser("list")
+    s.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print full per-file scan detail (coverage, checked/skipped paths, omitted "
+        "declarations) instead of the compact summary",
+    )
+    lp = sub.add_parser("list")
+    lp.add_argument(
+        "--counts",
+        action="store_true",
+        help="Add per-project evidence/dependency/capability counts and rescan_recommended",
+    )
     s = sub.add_parser("show")
     s.add_argument("project")
     s.add_argument(
@@ -1570,11 +1608,57 @@ def main(argv=None):
                 scan(db, x, readme_summary=args.index_readme_summary)
                 for x in args.paths
             ]
+            if not args.verbose:
+                result = [summarize_scan_result(db, r) for r in result]
         elif args.command == "list":
             db = connect_readonly(args.db)
-            result = [
-                dict(r) for r in db.execute("SELECT * FROM projects ORDER BY name,id")
-            ]
+            existing_tables = {
+                r[0]
+                for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            }
+            has_coverage = "scan_coverage" in existing_tables
+            rows = db.execute(
+                "SELECT p.id,p.name,p.root,p.commit_sha,p.scanned_at"
+                + (", c.payload" if has_coverage else ", NULL AS payload")
+                + " FROM projects p"
+                + (
+                    " LEFT JOIN scan_coverage c ON c.project_id=p.id"
+                    if has_coverage
+                    else ""
+                )
+                + " ORDER BY p.name,p.id"
+            ).fetchall()
+            result = []
+            for row in rows:
+                entry = {
+                    "id": row["id"],
+                    "name": row["name"],
+                    "root": row["root"],
+                    "commit_sha": row["commit_sha"],
+                    "scanned_at": row["scanned_at"],
+                }
+                if args.counts:
+                    try:
+                        payload = json.loads(row["payload"]) if row["payload"] else None
+                    except ValueError:
+                        payload = None
+                    if not isinstance(payload, dict):
+                        payload = None
+                    for key, table in (
+                        ("evidence_count", "evidence"),
+                        ("dependency_count", "dependencies"),
+                        ("capability_count", "capabilities"),
+                    ):
+                        entry[key] = (
+                            db.execute(
+                                f"SELECT COUNT(*) FROM {table} WHERE project_id=?",
+                                (row["id"],),
+                            ).fetchone()[0]
+                            if table in existing_tables
+                            else 0
+                        )
+                    entry["rescan_recommended"] = rescan_reasons(payload)
+                result.append(entry)
         elif args.command == "show":
             db = connect_readonly(args.db)
             result = show(

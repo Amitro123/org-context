@@ -157,6 +157,52 @@ class MatchedFieldsTests(Fixture):
         self.assertNotIn("receivers", text)
 
 
+class RoleOnlyQueryTests(Fixture):
+    def test_role_only_returns_every_capability_of_that_role(self):
+        result = find_capabilities(self.context, {"role": "observability-platform"})
+        self.assertEqual(len(result["results"]), 3)
+        self.assertFalse(result["has_more"])
+        for item in result["results"]:
+            self.assertFalse(item["matched_by_token"])
+
+    def test_empty_string_query_with_role_behaves_the_same_as_omitted(self):
+        result = find_capabilities(
+            self.context, {"role": "observability-platform", "query": ""}
+        )
+        self.assertEqual(len(result["results"]), 3)
+        self.assertFalse(result["has_more"])
+        for item in result["results"]:
+            self.assertFalse(item["matched_by_token"])
+
+    def test_query_still_required_without_role(self):
+        with self.assertRaises(ValueError):
+            find_capabilities(self.context, {})
+        with self.assertRaises(ValueError):
+            find_capabilities(self.context, {"query": ""})
+
+    def test_role_only_pages_across_two_pages(self):
+        first = find_capabilities(
+            self.context, {"role": "observability-platform", "limit": 2}
+        )
+        self.assertTrue(first["has_more"])
+        self.assertEqual(first["next_offset"], 2)
+        self.assertEqual(len(first["results"]), 2)
+        second = find_capabilities(
+            self.context,
+            {"role": "observability-platform", "limit": 2, "offset": 2},
+        )
+        self.assertFalse(second["has_more"])
+        self.assertEqual(len(second["results"]), 1)
+        self.assertEqual(
+            {r["capability_id"] for r in first["results"] + second["results"]},
+            {
+                "otel-collector-telemetry",
+                "azure-collector-deployment",
+                "telemetry-privacy-redaction",
+            },
+        )
+
+
 class SkillMatchTests(Fixture):
     def setUp(self):
         super().setUp(

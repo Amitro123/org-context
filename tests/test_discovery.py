@@ -54,7 +54,7 @@ class DiscoveryTests(unittest.TestCase):
         db.execute("PRAGMA query_only=ON")
         self.addCleanup(db.close)
         self.ctx = SimpleNamespace(
-            db=db, tables={"projects", "dependencies", "evidence"}
+            db=db, tables={"projects", "dependencies", "evidence"}, db_path=self.path
         )
 
     def test_discover_without_ids(self):
@@ -64,6 +64,18 @@ class DiscoveryTests(unittest.TestCase):
         self.assertNotEqual(
             r["projects"][0]["project_id"], r["projects"][1]["project_id"]
         )
+
+    def test_db_file_identifies_the_database(self):
+        """Identity guard: list_projects names the database file, not its path."""
+        r = call(self.ctx, "list_projects", {})
+        self.assertEqual(r["db_file"], self.path.name)
+        self.assertNotIn("/", r["db_file"])
+
+    def test_db_file_present_when_there_is_no_projects_table(self):
+        c = SimpleNamespace(tables=set(), db=self.ctx.db, db_path=self.path)
+        r = call(c, "list_projects", {})
+        self.assertEqual(r["projects"], [])
+        self.assertEqual(r["db_file"], self.path.name)
 
     def test_pagination(self):
         a = call(self.ctx, "list_projects", {"limit": 2})
@@ -129,7 +141,7 @@ class DiscoveryTests(unittest.TestCase):
         )
 
     def test_missing_inventory(self):
-        c = SimpleNamespace(tables=set(), db=self.ctx.db)
+        c = SimpleNamespace(tables=set(), db=self.ctx.db, db_path=self.path)
         self.assertEqual(call(c, "list_projects", {})["projects"], [])
         self.assertEqual(call(c, "shared_dependencies", {})["groups"], [])
 

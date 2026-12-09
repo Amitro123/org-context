@@ -172,7 +172,6 @@
           },
           "query": {
             "maxLength": 160,
-            "minLength": 1,
             "type": "string"
           },
           "role": {
@@ -181,9 +180,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "query"
-        ],
         "type": "object"
       },
       "name": "find_capabilities"
