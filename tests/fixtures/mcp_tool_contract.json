@@ -155,6 +155,18 @@
     {
       "inputSchema": {
         "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "query"
+            ]
+          },
+          {
+            "required": [
+              "role"
+            ]
+          }
+        ],
         "properties": {
           "limit": {
             "maximum": 20,
@@ -172,7 +184,6 @@
           },
           "query": {
             "maxLength": 160,
-            "minLength": 1,
             "type": "string"
           },
           "role": {
@@ -181,9 +192,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "query"
-        ],
         "type": "object"
       },
       "name": "find_capabilities"

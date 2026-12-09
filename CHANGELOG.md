@@ -13,6 +13,12 @@ All notable changes to this project will be documented in this file.
   over 250 lines of JSON, mostly fixed-shape semantics text that repeats on every scan
 
 ### Added
+- `find_capabilities` accepts a role-only query (additive): `query` is no longer required when
+  `role` is given, returning every declared capability of that role instead of needing a dummy
+  query token; `query`'s pinned `inputSchema` drops `minLength: 1` and the schema's unconditional
+  `required: [query]` becomes `anyOf: [{required: [query]}, {required: [role]}]`. Behaviour is
+  unchanged when `query` is given, with or without `role`. Found in a pilot where listing every
+  capability of one role needed an unrelated dummy query word
 - CI workflows and pipelines as capabilities (additive): each `.github/workflows/*.yml` and
   `azure-pipelines*.yml` at the scanned root becomes a `role: ci-workflow`,
   `declared_ci_workflow` capability (`ci.<file>`) listing its trigger events, job and step names,
