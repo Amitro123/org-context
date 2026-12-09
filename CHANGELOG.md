@@ -13,6 +13,11 @@ All notable changes to this project will be documented in this file.
   over 250 lines of JSON, mostly fixed-shape semantics text that repeats on every scan
 
 ### Added
+- `inventory_status` and `list_projects` report `db_file` (additive): the database's own file
+  name, not its path, alongside each project's `project_id`, `scan_root` and `commit`, so an agent
+  can tell apart two workspaces that register an MCP server under the same name against two
+  different databases. Found in a pilot where nothing distinguished which inventory a same-named
+  server registration was actually answering from
 - `find_capabilities` accepts a role-only query (additive): `query` is no longer required when
   `role` is given, returning every declared capability of that role instead of needing a dummy
   query token; `query`'s pinned `inputSchema` drops `minLength: 1` and the schema's unconditional

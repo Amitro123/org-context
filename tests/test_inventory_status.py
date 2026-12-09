@@ -63,6 +63,34 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(out["totals"]["projects"], 0)
         self.assertEqual(out["projects"], [])
 
+    def test_db_file_names_the_database_not_its_path(self):
+        """Identity guard: db_file is the basename, not the full path (never the full path)."""
+        nested = self.base / "nested" / "pilot.sqlite"
+        nested.parent.mkdir(parents=True)
+        self.write("api/requirements.txt", "requests==2.0\n")
+        db = cli.connect(nested)
+        try:
+            cli.scan(db, self.base / "api")
+        finally:
+            db.close()
+        context = Context(nested)
+        self.addCleanup(context.close)
+        out = status(context, {})
+        self.assertEqual(out["db_file"], "pilot.sqlite")
+        self.assertNotIn("/", out["db_file"])
+        self.assertNotIn("\\", out["db_file"])
+
+    def test_db_file_present_when_there_is_no_projects_table(self):
+        """The early-return path (no `projects` table at all) also reports db_file."""
+        nested = self.base / "nested" / "pilot.sqlite"
+        nested.parent.mkdir(parents=True)
+        db = sqlite3.connect(nested)
+        self.addCleanup(db.close)
+        ctx = SimpleNamespace(db=db, tables=set(), db_path=nested)
+        out = status(ctx, {})
+        self.assertFalse(out["ready"])
+        self.assertEqual(out["db_file"], "pilot.sqlite")
+
     def test_fresh_scans_need_nothing_and_report_the_wiki(self):
         self.write("api/requirements.txt", "requests==2.0\n")
         self.write("lib/src/batch.py", "SIZE = 50\n")
@@ -144,7 +172,11 @@ class StatusTests(unittest.TestCase):
         db.commit()
         db.row_factory = sqlite3.Row
         self.addCleanup(db.close)
-        ctx = SimpleNamespace(db=db, tables={"projects", "evidence", "dependencies"})
+        ctx = SimpleNamespace(
+            db=db,
+            tables={"projects", "evidence", "dependencies"},
+            db_path=self.path,
+        )
         out = status(ctx, {})
         self.assertEqual(
             out["projects"][0]["rescan_recommended"][0]["missing"], "scan coverage"

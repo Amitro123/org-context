@@ -57,9 +57,8 @@ def _parse_evidence_args(arguments):
 
 class Context:
     def __init__(self, path):
-        self.db = sqlite3.connect(
-            Path(path).resolve(strict=True).as_uri() + "?mode=ro", uri=True
-        )
+        self.db_path = Path(path).resolve(strict=True)
+        self.db = sqlite3.connect(self.db_path.as_uri() + "?mode=ro", uri=True)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA query_only=ON")
         self.tables = {

@@ -487,6 +487,7 @@ def call(context: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if "projects" not in context.tables:
             return {
                 **SNAPSHOT_LIMITS,
+                "db_file": context.db_path.name,
                 "projects": [],
                 "has_more": False,
                 "next_offset": None,
@@ -503,6 +504,7 @@ def call(context: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
         ]
         return {
             **SNAPSHOT_LIMITS,
+            "db_file": context.db_path.name,
             "projects": rows[:limit],
             "offset": offset,
             "has_more": len(rows) > limit,

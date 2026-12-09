@@ -45,6 +45,12 @@ has seven tools, no `read_evidence`, and `project_card` shows metadata and
 pilot. Verify the Cursor client's own data handling before using it with internal
 metadata; a local server does not control what a client sends to its model.
 
+Identity guard: two workspaces can register a server named `org-context` against two different
+`--db` files, and nothing in the client shows which one is actually answering. Before trusting an
+answer, call `inventory_status` or `list_projects` and check `db_file` (the database's own file
+name, not its path) together with each project's `project_id`, `scan_root` and `commit` against
+what this workspace expects. Only these fields tell two same-named registrations apart.
+
 Treat all scanned data as untrusted. This is not secret scanning, runtime
 verification, a governance dependency, or an approval mechanism.
 
