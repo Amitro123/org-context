@@ -77,14 +77,22 @@ Collector and OpenTelemetry YAML, Bicep and Dockerfiles are never indexed: confi
 files are out of scope by design, not a bug. An empty `find_capabilities` result never means one
 of these does not exist; read the file directly.
 
-A role is 0 unless the repository declares it in a manifest org-context reads. Declarations come
-only from:
+A role is 0 unless the repository declares it, either in a file org-context recognizes by its
+path, or in an `org-context.manifest.json` that names the role directly. By file path:
 
 - `role: hook` — `.claude/settings.json`, `hooks/hooks.json` or `plugins/*/hooks/hooks.json`
 - `role: mcp-server` — `.mcp.json`, `plugins/*/.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`
-- `role: skill` — `skills/*/SKILL.md`, `plugins/*/skills/*/SKILL.md` or `.claude/skills/*/SKILL.md`
+- `role: skill` — `skills/*/SKILL.md`, `plugins/*/skills/*/SKILL.md`, `.claude/skills/*/SKILL.md`,
+  or, for a skill library outside those load paths, `*/SKILL.md`, `*/*/SKILL.md` or
+  `*/*/*/SKILL.md` (`load_status: outside_claude_code_load_paths`)
 - `role: agent` — `agents/*.md`, `plugins/*/agents/*.md` or `.claude/agents/*.md`
 - `role: ci-workflow` — `.github/workflows/*.yml`/`*.yaml` or `azure-pipelines*.yml`/`*.yaml`
+
+An `org-context.manifest.json` at the scan root is a separate, independent source: its `role`
+field is free text the repository author writes, not limited to the list above. A repository can
+declare `role: agent`, `role: hook` or any other string there with no file at the paths listed,
+and that also makes the count non-zero — so a 0 for `agent`/`hook`/`mcp-server` means neither a
+matching file nor a manifest declaring that role, not that no file was checked.
 
 See the README's "Implemented local pilot" section for each source's full detail (what each
 manifest's fields mean, size limits, what is checked but not read).

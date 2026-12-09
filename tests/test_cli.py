@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -201,6 +202,30 @@ class InventoryTests(unittest.TestCase):
         entry = json.loads(out.getvalue())[0]
         self.assertEqual(set(entry), {"id", "name", "root", "commit_sha", "scanned_at"})
 
+    def test_list_counts_on_a_pre_capabilities_database_defaults_missing_counts_to_zero(
+        self,
+    ):
+        """An inventory scanned before the capabilities table existed has no such table
+        until it is rescanned; list --counts must report 0, not crash."""
+        db_path = str(self.root / "legacy.sqlite")
+        legacy = sqlite3.connect(db_path)
+        legacy.executescript(
+            "CREATE TABLE projects(id TEXT PRIMARY KEY,name TEXT,root TEXT UNIQUE,commit_sha TEXT,scanned_at TEXT);"
+            "CREATE TABLE evidence(id TEXT PRIMARY KEY,project_id TEXT,path TEXT,sha256 TEXT,kind TEXT,method TEXT,content TEXT);"
+            "CREATE TABLE dependencies(project_id TEXT,ecosystem TEXT,name TEXT,specification TEXT,scope TEXT,evidence_id TEXT);"
+            "INSERT INTO projects VALUES('p1','svc','/svc','abc','2026-01-01T00:00:00Z');"
+            "INSERT INTO evidence VALUES('e1','p1','requirements.txt','sha','manifest','static',NULL);"
+        )
+        legacy.commit()
+        legacy.close()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["--db", db_path, "list", "--counts"]), 0)
+        entry = json.loads(out.getvalue())[0]
+        self.assertEqual(entry["evidence_count"], 1)
+        self.assertEqual(entry["dependency_count"], 0)
+        self.assertEqual(entry["capability_count"], 0)
+
     def test_scan_validates_roots_before_creating_db(self):
         """M-02: scan /does-not-exist must not leave a schema-only sqlite file."""
         db_path = self.root / "nodb.sqlite"
@@ -259,8 +284,9 @@ class InventoryTests(unittest.TestCase):
         # recorded pins this fixture at >=2 truncated fields).
         self.assertEqual(entry["declarations_omitted"], 2)
         self.assertEqual(
-            entry["declarations_by_kind"], {"manifest": 1, "plugin_manifest": 1}
+            entry["evidence_by_kind"], {"manifest": 1, "plugin_manifest": 1}
         )
+        self.assertNotIn("declarations_by_kind", entry)
         self.assertIn("git_root_relation", entry)
         self.assertIn("git_relative_prefix", entry)
         self.assertNotIn("coverage", entry)

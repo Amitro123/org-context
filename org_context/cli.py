@@ -1308,7 +1308,7 @@ def summarize_scan_result(
         "capability_count": result["capability_count"],
         "wiki_page_count": result["wiki_page_count"],
         "declarations_omitted": len(coverage["omitted_declarations"]),
-        "declarations_by_kind": by_kind,
+        "evidence_by_kind": by_kind,
         "git_root_relation": coverage["git_root_relation"],
         "git_relative_prefix": coverage["git_relative_prefix"],
     }
@@ -1612,10 +1612,11 @@ def main(argv=None):
                 result = [summarize_scan_result(db, r) for r in result]
         elif args.command == "list":
             db = connect_readonly(args.db)
-            has_coverage = "scan_coverage" in {
+            existing_tables = {
                 r[0]
                 for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
             }
+            has_coverage = "scan_coverage" in existing_tables
             rows = db.execute(
                 "SELECT p.id,p.name,p.root,p.commit_sha,p.scanned_at"
                 + (", c.payload" if has_coverage else ", NULL AS payload")
@@ -1643,17 +1644,19 @@ def main(argv=None):
                         payload = None
                     if not isinstance(payload, dict):
                         payload = None
-                    entry["evidence_count"] = db.execute(
-                        "SELECT COUNT(*) FROM evidence WHERE project_id=?", (row["id"],)
-                    ).fetchone()[0]
-                    entry["dependency_count"] = db.execute(
-                        "SELECT COUNT(*) FROM dependencies WHERE project_id=?",
-                        (row["id"],),
-                    ).fetchone()[0]
-                    entry["capability_count"] = db.execute(
-                        "SELECT COUNT(*) FROM capabilities WHERE project_id=?",
-                        (row["id"],),
-                    ).fetchone()[0]
+                    for key, table in (
+                        ("evidence_count", "evidence"),
+                        ("dependency_count", "dependencies"),
+                        ("capability_count", "capabilities"),
+                    ):
+                        entry[key] = (
+                            db.execute(
+                                f"SELECT COUNT(*) FROM {table} WHERE project_id=?",
+                                (row["id"],),
+                            ).fetchone()[0]
+                            if table in existing_tables
+                            else 0
+                        )
                     entry["rescan_recommended"] = rescan_reasons(payload)
                 result.append(entry)
         elif args.command == "show":

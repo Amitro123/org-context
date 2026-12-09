@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Breaking
 - `org_context.cli scan`'s default stdout is now a compact per-project summary (counts,
-  `declarations_omitted`, `declarations_by_kind`, `git_root_relation`/`git_relative_prefix`)
+  `declarations_omitted`, `evidence_by_kind`, `git_root_relation`/`git_relative_prefix`)
   instead of the full per-file coverage detail; a script that parses the previous full shape
   needs `--verbose`, which reproduces it exactly. The database and MCP tool responses are
   unchanged. Found in a pilot where a scan of a single near-empty repository already printed

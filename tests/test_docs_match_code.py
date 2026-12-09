@@ -11,7 +11,9 @@ import unittest
 from pathlib import Path
 
 from org_context.ci_surface import ROLE as CI_WORKFLOW_ROLE
+from org_context.hook_config import PATTERNS as HOOK_PATTERNS
 from org_context.hook_config import ROLE as HOOK_ROLE
+from org_context.mcp_config import PATTERNS as MCP_SERVER_PATTERNS
 from org_context.mcp_config import ROLE as MCP_SERVER_ROLE
 from org_context.mcp_server import Session
 from org_context.skill_frontmatter import LIBRARY_PATTERNS, SKILL_PATTERNS
@@ -141,6 +143,21 @@ class DocsMatchCodeTests(unittest.TestCase):
                 role.lower(),
                 text,
                 f"docs/CURSOR_MCP.md does not name the role {role!r}",
+            )
+        # Pin the path patterns too, so a source added by pattern (not just by role
+        # string) can't silently drop out of "what is indexed" the way the skill
+        # library patterns (LIBRARY_PATTERNS) did.
+        raw_text = read(CURSOR_MCP)
+        for pattern in (
+            list(HOOK_PATTERNS)
+            + list(MCP_SERVER_PATTERNS)
+            + [p for p, _ in SKILL_PATTERNS]
+            + list(LIBRARY_PATTERNS)
+        ):
+            self.assertIn(
+                pattern,
+                raw_text,
+                f"docs/CURSOR_MCP.md does not mention the path pattern {pattern!r}",
             )
 
 
