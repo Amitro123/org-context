@@ -35,3 +35,5 @@
 - 2026-12-05T08:36:08Z | update | capabilities/untrusted-text-fencing | org-context-wiki@1 | 76d00133c1b6a4ef96e8205321a0c30e96e38d7c
 - 2026-12-05T12:08:03Z | refresh-anchors | blueprints/read-only-stdio-mcp-server | org-context-wiki@1 | c3fc641052a11b56248251cd471426f99764a697
 - 2026-12-05T12:08:03Z | refresh-anchors | components/mcp-server | org-context-wiki@1 | c3fc641052a11b56248251cd471426f99764a697
+- 2026-12-09T18:53:43Z | update | blueprints/read-only-stdio-mcp-server | org-context-wiki@1 | 2f89dd06c39cadc989734263e40e672b23d7bf38
+- 2026-12-09T18:53:43Z | update | components/mcp-server | org-context-wiki@1 | 2f89dd06c39cadc989734263e40e672b23d7bf38

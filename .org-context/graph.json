@@ -55,7 +55,7 @@
         58,
         64
       ],
-      "sha256": "f0a94542771bdc7998fcbaad9838d411783438ec77d1c031c5b3cdc661ab5b6f",
+      "sha256": "6a79f28bc004eb69bafc6b506a24c87c57b6e2a0e5df7cd7fb89a86c12583349",
       "source": "claim:blueprints/read-only-stdio-mcp-server#read-only",
       "target": "file:org_context/inventory_context.py",
       "type": "ANCHORED_IN"
@@ -155,7 +155,7 @@
         58,
         64
       ],
-      "sha256": "f0a94542771bdc7998fcbaad9838d411783438ec77d1c031c5b3cdc661ab5b6f",
+      "sha256": "6a79f28bc004eb69bafc6b506a24c87c57b6e2a0e5df7cd7fb89a86c12583349",
       "source": "claim:components/mcp-server#read-only-db",
       "target": "file:org_context/inventory_context.py",
       "type": "ANCHORED_IN"
@@ -452,7 +452,7 @@
       "type": "File"
     },
     {
-      "content_sha256": "cde754e059a0d2887abfc1b5227692974839f4b02eda6fae4a6f5a3c760d0002",
+      "content_sha256": "0065f9f35e28561f04f2b9f9ba924364ee490f8289c3180286d9192e072ebab0",
       "id": "page:blueprints/read-only-stdio-mcp-server",
       "page_type": "blueprint",
       "summary": "Recipe for exposing a local, pre-built index to coding agents as a dependency-free Python MCP server on stdio, with bounded frames, read-only storage and fenced text.",
@@ -481,7 +481,7 @@
       "type": "Page"
     },
     {
-      "content_sha256": "d3978565a56fb03b223b11e7b5b7e8ba071325b99e7423dfb8530d6e857cb97f",
+      "content_sha256": "6e1ada3d885bd903948a460e2692b26b20ae0b3b7265101545b4ca12706657b5",
       "id": "page:components/mcp-server",
       "page_type": "component",
       "summary": "Serves the scanned SQLite inventory to coding agents over newline-delimited JSON-RPC on stdio, read-only, with opt-in tools behind flags.",
