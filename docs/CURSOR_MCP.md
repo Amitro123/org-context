@@ -51,9 +51,19 @@ verification, a governance dependency, or an approval mechanism.
 If an approved project is a physical monorepo with multiple components (for
 example Security + Eval in one repo), pass each approved component subdirectory
 explicitly to `scan` because nested packages are not auto-discovered. A scan of the
-repository root lists candidate folders in `coverage.nested_package_roots_suggested`. Inspect
-`coverage.git_root_relation` and `coverage.git_relative_prefix` on
-`project_card` to distinguish monorepo subdirectories from separate repositories.
+repository root lists candidate folders in `coverage.nested_package_roots_suggested`.
+
+`scan a b` is exactly `scan a` followed by `scan b`: each path becomes its own project with its
+own id, never merged into a parent project, whether passed together in one call or in two
+separate ones. There is no combined "parent project" to look the relationship up on afterward.
+To see that two scanned paths are siblings in one repository, compare `project_card` or
+`list_projects` for both: each project's `coverage.git_root_relation` is computed independently
+against its own scan root's git metadata, so the repository root gets `repository_root` and a
+nested path gets `subdirectory` with `coverage.git_relative_prefix` set to its path under that
+root; `name` already reflects this as `<repository>/<prefix>` for a subdirectory. Matching
+`git_relative_prefix`/`name` prefixes and one `scan_root` being a path-prefix of the other is how
+an agent infers the relationship; `project_card`'s `git_root_relation` and `git_relative_prefix`
+are what to inspect.
 
 ## Optional discovery skill
 
