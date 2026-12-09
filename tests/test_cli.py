@@ -145,6 +145,62 @@ class InventoryTests(unittest.TestCase):
             all(e["source"] in ids and e["target"] in ids for e in g["edges"])
         )
 
+    def _write_repo_with_a_dependency_and_a_capability(self):
+        self.write("requirements.txt", "requests\n")
+        self.write(
+            "org-context.manifest.json",
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "component": "svc",
+                    "role": "service",
+                    "capabilities": [
+                        {
+                            "id": "svc-main",
+                            "summary": "Does the thing",
+                            "responsibility": "Runs the thing",
+                            "entrypoints": [{"path": "requirements.txt"}],
+                            "references": [],
+                            "out_of_scope": [],
+                        }
+                    ],
+                }
+            ),
+        )
+
+    def test_list_counts_adds_coverage_counts_and_rescan_recommended(self):
+        self._write_repo_with_a_dependency_and_a_capability()
+        db_path = str(self.root / "index.sqlite")
+        scan_db = connect(db_path)
+        try:
+            scan(scan_db, self.repo)
+        finally:
+            scan_db.close()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["--db", db_path, "list", "--counts"]), 0)
+        entry = json.loads(out.getvalue())[0]
+        for key in ("id", "name", "root", "commit_sha", "scanned_at"):
+            self.assertIn(key, entry)
+        self.assertEqual(entry["evidence_count"], 2)
+        self.assertEqual(entry["dependency_count"], 1)
+        self.assertEqual(entry["capability_count"], 1)
+        self.assertIsInstance(entry["rescan_recommended"], list)
+
+    def test_list_without_counts_is_unchanged(self):
+        self._write_repo_with_a_dependency_and_a_capability()
+        db_path = str(self.root / "index.sqlite")
+        scan_db = connect(db_path)
+        try:
+            scan(scan_db, self.repo)
+        finally:
+            scan_db.close()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["--db", db_path, "list"]), 0)
+        entry = json.loads(out.getvalue())[0]
+        self.assertEqual(set(entry), {"id", "name", "root", "commit_sha", "scanned_at"})
+
     def test_scan_validates_roots_before_creating_db(self):
         """M-02: scan /does-not-exist must not leave a schema-only sqlite file."""
         db_path = self.root / "nodb.sqlite"

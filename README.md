@@ -58,7 +58,9 @@ python -m org_context.mcp_server --db inventory.sqlite
 `scan` prints a compact per-project summary (counts, `declarations_omitted`,
 `declarations_by_kind`, `git_root_relation`/`git_relative_prefix`) by default; pass `--verbose`
 for the full per-file detail (coverage, checked/skipped paths, omitted declarations) that earlier
-versions always printed. The database and MCP tool responses are unaffected either way.
+versions always printed. The database and MCP tool responses are unaffected either way. `list
+--counts` adds each project's `evidence_count`, `dependency_count`, `capability_count` and
+`rescan_recommended` to the id/name/root/commit/scan-time `list` always shows.
 
 For `org-context`, optionally install in a virtual environment with
 `python -m pip install -e .`. Installation may fetch build tooling; scanning and
