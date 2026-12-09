@@ -155,18 +155,6 @@
     {
       "inputSchema": {
         "additionalProperties": false,
-        "anyOf": [
-          {
-            "required": [
-              "query"
-            ]
-          },
-          {
-            "required": [
-              "role"
-            ]
-          }
-        ],
         "properties": {
           "limit": {
             "maximum": 20,

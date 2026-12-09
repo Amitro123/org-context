@@ -61,7 +61,6 @@ CAPABILITY_TOOL = {
             "offset": {"type": "integer", "minimum": 0, "maximum": MAX_OFFSET},
             "limit": {"type": "integer", "minimum": 1, "maximum": 20},
         },
-        "anyOf": [{"required": ["query"]}, {"required": ["role"]}],
         "additionalProperties": False,
     },
 }
