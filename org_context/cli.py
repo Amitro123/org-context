@@ -1287,6 +1287,32 @@ def scan(
     }
 
 
+def summarize_scan_result(
+    db: sqlite3.Connection, result: dict[str, Any]
+) -> dict[str, Any]:
+    """The compact scan summary `main()` prints by default: counts, not the full per-file detail."""
+    coverage = result["coverage"]
+    by_kind = dict(
+        db.execute(
+            "SELECT kind, COUNT(*) FROM evidence WHERE project_id=? GROUP BY kind",
+            (result["project_id"],),
+        )
+    )
+    return {
+        "project_id": result["project_id"],
+        "name": result["name"],
+        "evidence_count": result["evidence_count"],
+        "dependency_count": result["dependency_count"],
+        "declaration_count": result["declaration_count"],
+        "capability_count": result["capability_count"],
+        "wiki_page_count": result["wiki_page_count"],
+        "declarations_omitted": len(coverage["omitted_declarations"]),
+        "declarations_by_kind": by_kind,
+        "git_root_relation": coverage["git_root_relation"],
+        "git_relative_prefix": coverage["git_relative_prefix"],
+    }
+
+
 def show(
     db: sqlite3.Connection,
     value: str,
@@ -1466,6 +1492,12 @@ def main(argv=None):
         "for find_capabilities; that text is then visible to every MCP session, not only with "
         "--evidence-pages",
     )
+    s.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print full per-file scan detail (coverage, checked/skipped paths, omitted "
+        "declarations) instead of the compact summary",
+    )
     sub.add_parser("list")
     s = sub.add_parser("show")
     s.add_argument("project")
@@ -1570,6 +1602,8 @@ def main(argv=None):
                 scan(db, x, readme_summary=args.index_readme_summary)
                 for x in args.paths
             ]
+            if not args.verbose:
+                result = [summarize_scan_result(db, r) for r in result]
         elif args.command == "list":
             db = connect_readonly(args.db)
             result = [

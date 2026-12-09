@@ -170,6 +170,65 @@ class InventoryTests(unittest.TestCase):
         ]
         self.assertGreaterEqual(len(truncated), 2)
 
+    def _write_repo_with_omitted_declaration(self):
+        """A dependency manifest plus a plugin manifest with a truncated (omitted) field."""
+        self.write("requirements.txt", "requests\n")
+        (self.repo / ".claude-plugin").mkdir()
+        (self.repo / ".claude-plugin" / "plugin.json").write_text(
+            json.dumps(
+                {"name": "x" * 2000, "description": "d" * 2000, "version": "1.0"}
+            ),
+            encoding="utf-8",
+        )
+
+    def test_scan_cli_default_is_compact(self):
+        """CLI scan's default stdout is a compact summary, not the full per-file coverage."""
+        self._write_repo_with_omitted_declaration()
+        db_path = str(self.root / "index.sqlite")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(["--db", db_path, "scan", str(self.repo)]), 0)
+        entry = json.loads(out.getvalue())[0]
+        for key in (
+            "project_id",
+            "name",
+            "evidence_count",
+            "dependency_count",
+            "declaration_count",
+            "capability_count",
+            "wiki_page_count",
+        ):
+            self.assertIn(key, entry)
+        # The oversized plugin.json name and description each truncate (test_plugin_truncation_
+        # recorded pins this fixture at >=2 truncated fields).
+        self.assertEqual(entry["declarations_omitted"], 2)
+        self.assertEqual(
+            entry["declarations_by_kind"], {"manifest": 1, "plugin_manifest": 1}
+        )
+        self.assertIn("git_root_relation", entry)
+        self.assertIn("git_relative_prefix", entry)
+        self.assertNotIn("coverage", entry)
+
+    def test_scan_cli_verbose_matches_library_result(self):
+        """--verbose reproduces exactly what scan() itself returns, unchanged."""
+        self._write_repo_with_omitted_declaration()
+        db_path = str(self.root / "index.sqlite")
+        scan_db = connect(db_path)
+        try:
+            library_result = scan(scan_db, self.repo)
+        finally:
+            scan_db.close()
+        # scan() mutates the on-disk db in place; rescanning the identical repo through the CLI
+        # into a second db keeps the two results independent for the byte-for-byte comparison.
+        db_path_2 = str(self.root / "index2.sqlite")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(
+                main(["--db", db_path_2, "scan", str(self.repo), "--verbose"]), 0
+            )
+        entry = json.loads(out.getvalue())[0]
+        self.assertEqual(entry, library_result)
+
     def test_version_constants_centralised(self):
         """M-03: version constants are consistent and centralised."""
         self.assertIsInstance(__version__, str)

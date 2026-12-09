@@ -55,6 +55,11 @@ python -m org_context.cli --db inventory.sqlite list
 python -m org_context.mcp_server --db inventory.sqlite
 ```
 
+`scan` prints a compact per-project summary (counts, `declarations_omitted`,
+`declarations_by_kind`, `git_root_relation`/`git_relative_prefix`) by default; pass `--verbose`
+for the full per-file detail (coverage, checked/skipped paths, omitted declarations) that earlier
+versions always printed. The database and MCP tool responses are unaffected either way.
+
 For `org-context`, optionally install in a virtual environment with
 `python -m pip install -e .`. Installation may fetch build tooling; scanning and
 serving make no network requests. Existing `show`, `search` and `export` commands

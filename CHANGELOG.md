@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Breaking
+- `org_context.cli scan`'s default stdout is now a compact per-project summary (counts,
+  `declarations_omitted`, `declarations_by_kind`, `git_root_relation`/`git_relative_prefix`)
+  instead of the full per-file coverage detail; a script that parses the previous full shape
+  needs `--verbose`, which reproduces it exactly. The database and MCP tool responses are
+  unchanged. Found in a pilot where a scan of a single near-empty repository already printed
+  over 250 lines of JSON, mostly fixed-shape semantics text that repeats on every scan
+
 ### Added
 - CI workflows and pipelines as capabilities (additive): each `.github/workflows/*.yml` and
   `azure-pipelines*.yml` at the scanned root becomes a `role: ci-workflow`,
