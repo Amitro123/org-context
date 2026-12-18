@@ -90,11 +90,18 @@ class WorkflowReferenceTests(FollowupCase):
             for x in result["coverage"]["omitted_declarations"]
             if x["path"] == ".github/workflows/check.yml"
         }
+        # The unclosed quote hides the rest of the file from the CI surface (#67); no install
+        # text is behind it, so ci_installs has nothing to report.
         self.assertEqual(
-            omitted, {"dynamic_action_reference": 2, "unsupported_expression": 1}
+            omitted,
+            {
+                "ci_surface_unterminated_scalar": 1,
+                "dynamic_action_reference": 2,
+                "unsupported_expression": 1,
+            },
         )
         self.assertNotIn("matrix", json.dumps(result["coverage"]))
-        self.assertNotIn("unterminated", json.dumps(result["coverage"]))
+        self.assertNotIn("ci_install_unterminated", json.dumps(result["coverage"]))
 
     def test_comment_and_empty_values(self):
         self.write(

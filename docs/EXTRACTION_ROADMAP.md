@@ -82,9 +82,6 @@ assertion.
 - **Check-then-open gap on parent directories.** Only the last path part is
   opened with `O_NOFOLLOW`. It needs a concurrent local attacker. Fix: open
   relative to a directory descriptor, or compare `fstat` with the earlier `lstat`.
-- **Determinism above 256 candidates.** Collection stops in directory order and
-  sorts afterwards, so which 64 skills are indexed can differ between machines.
-  Fix: sort before capping, or report the cap in coverage.
 - **`coverage['checked']`** lists skill paths while the spec says it keeps its
   old meaning. Settle which one is intended and fix the other.
 - **Case-insensitive filesystems and `Path.glob` across Python versions** were not

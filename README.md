@@ -194,7 +194,8 @@ flowchart LR
   matching is NOT evaluated.
 - .github/workflows/*.yml and *.yaml: lexical `uses:` references, not full
   YAML semantics, triggers, permissions or execution status. Quoted values
-  are read; dynamic `${{ }}` and unparsed values are counted in coverage, not stored.
+  and quoted keys (`"uses":`) are read; dynamic `${{ }}` values, unparsed values and
+  flow-style steps (`- {uses: x@v4}`) are counted in coverage, not stored.
 - CI install commands: only the command field of a real step is read: GitHub
   `jobs.<id>.steps[].run` and Azure `steps[].script` / `bash` / `pwsh` /
   `powershell`, plus `inputs.script` of a `CmdLine`, `Bash` or `PowerShell` task
@@ -305,7 +306,9 @@ flowchart LR
 - .claude-plugin/plugin.json and marketplace.json, and
   plugins/*/.claude-plugin/plugin.json or plugins/*/plugin.json: selected string
   metadata and marketplace plugin names, not all plugin configuration (a
-  `plugin.json` also yields a `role: plugin` capability, above).
+  `plugin.json` also yields a `role: plugin` capability, above). A `name`,
+  `version` or `description` that is not a string is counted as `field_wrong_type`,
+  and a `plugins[]` entry without a string name as `plugin_entry_unreadable`.
 
 Package extraction supports simple Python/PEP 621, root requirements files,
 PEP 735 `[dependency-groups]` and npm declarations. Requirements-file suffixes are
@@ -316,7 +319,7 @@ continuations are joined and per-requirement `--hash` options dropped, so a
 `dependencies` or `optional-dependencies` is reported as a structure, not extracted. Lockfiles and Poetry-specific tables are not extracted.
 A snapshot records omitted declarations by file and reason (directives, direct
 references, environment markers, dynamic action references or unsupported
-expressions) without storing the
+expressions, a blank or `#` pyproject entry among them) without storing the
 omitted text. It also reports detected structures that are not expanded:
 dependency-group includes, uv/npm workspaces and Poetry tables. A `package.json` with an
 install-time script (`preinstall`, `install`, `postinstall`, `prepare`) is reported as

@@ -57,6 +57,7 @@ SKIP_REASONS = (
     "field_too_long",
     "duplicate_capability_id",
     "file_limit",
+    "candidate_limit",
 )
 _SLUG_GAP = re.compile(r"[^a-z0-9._-]+")
 _LOCALIZED = re.compile(r"^__MSG_[A-Za-z0-9_@]+__$")
@@ -181,23 +182,19 @@ def collect(root, taken_ids, is_safe):
 
     Returns (declarations, coverage). ``is_safe`` is ``cli.safe``.
     """
-    candidates: list[Any] = []
-    truncated = False
-    for pattern in PATTERNS:
-        for path in root.glob(pattern):
-            rel = path.relative_to(root).as_posix()
-            if not sf.library_candidate(rel):
-                continue
-            if len(candidates) >= MAX_CANDIDATES:
-                truncated = True
-                break
-            candidates.append((rel, path))
-        if truncated:
-            break
-    candidates.sort(key=lambda item: item[0])
+    # Every match first, then the cut in path order: cut in glob order, which manifests survived
+    # depended on the file system's directory order, and the rest were not counted.
+    found = sorted(
+        (path.relative_to(root).as_posix(), path)
+        for pattern in PATTERNS
+        for path in root.glob(pattern)
+    )
+    found = [item for item in found if sf.library_candidate(item[0])]
+    candidates: list[Any] = found[:MAX_CANDIDATES]
+    truncated = len(found) > MAX_CANDIDATES
     taken = set(taken_ids)
     declarations = []
-    skipped = []
+    skipped: list[dict[str, str]] = []
     not_extensions = 0
     for index, (rel, path) in enumerate(candidates):
         try:
@@ -241,6 +238,9 @@ def collect(root, taken_ids, is_safe):
                 "sha256": hashlib.sha256(data).hexdigest(),
             }
         )
+    for rel, _ in found[MAX_CANDIDATES:]:
+        safe_rel = rel.encode("utf-8", "backslashreplace").decode("utf-8")
+        skipped.append({"path": safe_rel, "reason": "candidate_limit"})
     by_reason: dict[str, int] = {}
     for item in skipped:
         by_reason[item["reason"]] = by_reason.get(item["reason"], 0) + 1

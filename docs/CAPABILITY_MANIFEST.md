@@ -119,7 +119,8 @@ through the closing delimiter line. The single entry point is the file itself wi
 Limits (per scan root, separate from the main scan's file and byte limits, so they never fail it):
 
 - at most `16384` bytes read per file (one extra byte to detect overflow) and `200` frontmatter lines;
-- at most `256` candidate paths collected (`truncated: true` beyond that) and `64` files read.
+- at most `256` candidate paths kept, the first in path order (loaded paths before library ones);
+  the rest are skipped as `candidate_limit` and `truncated` is `true`; `64` files read.
 
 A file that cannot be used is skipped, never failing the root scan. Skips are recorded in
 `scan_coverage.skill_frontmatter` (`candidates_found`, `indexed`, `skipped` listing at most 64
@@ -127,7 +128,8 @@ A file that cannot be used is skipped, never failing the root scan. Skips are re
 `invalid_path`, `symlink` (any symlink on the path; the target is not opened), `not_a_file`,
 `read_error`, `no_frontmatter`, `malformed_frontmatter`, `frontmatter_too_large`, `missing_name`,
 `invalid_name`, `missing_description`, `invalid_field` (a control or bidi character), `field_too_long` (`description` or `when_to_use` over 1024 characters), `duplicate_capability_id` (a manifest
-capability with that id wins; otherwise the lexically first path wins), `file_limit`.
+capability with that id wins; otherwise the lexically first path wins), `file_limit`,
+`candidate_limit` (beyond the first 256 paths in path order).
 
 An invalid `org-context.manifest.json` still fails the whole root scan, skills included.
 
@@ -173,12 +175,13 @@ extension does with them. Non-string permission entries (MV2 objects) are left o
 with its `file_sha256`; evidence kind `extension_manifest`, method `bounded_json_parser`, `content`
 NULL.
 
-Limits (separate from the main scan's): `65536` bytes per file, `256` candidates, `64` files read.
+Limits (separate from the main scan's): `65536` bytes per file, `256` candidates (the first in path
+order; the rest are skipped as `candidate_limit`), `64` files read.
 Skip reasons in `coverage.browser_extensions`: `invalid_path`, `symlink`, `not_a_file`,
 `read_error`, `too_large`, `malformed_json` (including JSON with comments, which Chrome accepts),
 `missing_name`, `invalid_name`, `localized_text`, `missing_description`, `invalid_field`, `field_too_long`,
 `duplicate_capability_id` (a manifest or plugin id wins; extensions are read before skill
-frontmatter, so they win over a skill of the same id), `file_limit`.
+frontmatter, so they win over a skill of the same id), `file_limit`, `candidate_limit`.
 
 ### Fifth source: Claude Code hooks
 

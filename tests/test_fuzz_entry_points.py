@@ -72,7 +72,7 @@ SEEDS = {
         "rich==13.0 \\\n    --hash=sha256:00ff \\\n    --hash=sha256:11ee  # pinned\n"
     ),
     "pyproject": (
-        "[project]\nname = 'alpha'\ndependencies = ['a>=1', 'b']\n"
+        "[project]\nname = 'alpha'\ndependencies = ['a>=1', 'b', '#c', '']\n"
         "[project.optional-dependencies]\nx = ['c']\n"
         "[dependency-groups]\ndev = ['d', {include-group = 'x'}]\n"
     ),
@@ -84,6 +84,7 @@ SEEDS = {
     },
     "workflow": (
         "on: push\njobs:\n  t:\n    runs-on: x\n    steps:\n      - uses: actions/checkout@v4\n"
+        '      - "uses": actions/cache@v4\n      - {uses: actions/setup-node@v4}\n'
         "      - run: |\n          pip install a==1 b\n          npm i -g c\n"
     ),
     "pipeline": (
