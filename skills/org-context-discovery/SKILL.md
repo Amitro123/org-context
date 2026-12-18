@@ -18,7 +18,8 @@ budget. This skill does not change permissions or enable evidence-body access.
    empty answer from it can mean "not scanned for" rather than "not found".
    - For “where is responsibility/capability X implemented?”, call
      `find_capabilities` with a concise `query` (and `role` or `project_id` if
-     known). Declared symbols are labels (not resolved) and missing entry points
+     known). `query` is optional when `role` is given: `role` alone (e.g.
+     `"skill"`, `"hook"`, `"plugin"`) lists every declared capability of that role. Declared symbols are labels (not resolved) and missing entry points
      are not verified.
    - For “who declares X?”, call `find_projects_using` with `technology` and
      `ecosystem` if known. Package declarations and scopes are not runtime use.
@@ -79,7 +80,9 @@ budget. This skill does not change permissions or enable evidence-body access.
      `matched_by_token` and a `match_basis`: `declared_text` (the words are in the
      id, summary or responsibility), `paths_and_symbols_only` (the words appear
      only in an entry-point or reference path, or a symbol, so the path contains
-     the word but the capability may not be about it) or `mixed`. Prefer
+     the word but the capability may not be about it) or `mixed`; a role given
+     without query words lists the role's capabilities with `role_only` and no
+     `matched_fields`. Prefer
      `declared_text` hits, and treat a path-only hit as a lead to verify. A
      capability manifest or skill frontmatter indexes labels and paths only: when
      `coverage.not_indexed_path_patterns_suggested.capability_declarations_indexed`
