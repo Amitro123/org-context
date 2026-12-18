@@ -180,6 +180,46 @@ class RoleOnlyQueryTests(Fixture):
         with self.assertRaises(ValueError):
             find_capabilities(self.context, {"query": ""})
 
+    def test_role_only_results_have_their_own_basis_not_a_text_match(self):
+        # #74 F2: with no tokens there is no text match; "declared_text" claimed one.
+        for args in (
+            {"role": "observability-platform"},
+            {"role": "observability-platform", "query": ""},
+            {"role": "observability-platform", "query": "   "},
+        ):
+            with self.subTest(args=args):
+                result = find_capabilities(self.context, args)
+                self.assertTrue(result["results"])
+                for item in result["results"]:
+                    self.assertEqual(item["match_basis"], "role_only")
+                    self.assertEqual(item["matched_fields"], [])
+
+    def test_a_query_with_no_tokens_is_rejected_with_or_without_a_role(self):
+        # #74 F1: a non-empty query that yields no tokens matched every capability of the role.
+        for query in ("--", "!", " - . "):
+            for extra in ({}, {"role": "observability-platform"}):
+                with (
+                    self.subTest(query=query, extra=extra),
+                    self.assertRaisesRegex(ValueError, "alphanumeric token"),
+                ):
+                    find_capabilities(self.context, {"query": query, **extra})
+
+    def test_unknown_keys_are_named_in_the_error(self):
+        # #74 F3: an unknown key with a role was diagnosed as "query is required".
+        for args in (
+            {"role": "observability-platform", "foo": 1},
+            {"query": "collector", "foo": 1},
+            {"foo": 1, "bar": 2},
+        ):
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError) as caught:
+                    find_capabilities(self.context, args)
+                message = str(caught.exception)
+                self.assertIn("unknown argument", message)
+                self.assertNotIn("query is required", message)
+                for key in set(args) - {"query", "role"}:
+                    self.assertIn(repr(key), message)
+
     def test_role_only_pages_across_two_pages(self):
         first = find_capabilities(
             self.context, {"role": "observability-platform", "limit": 2}

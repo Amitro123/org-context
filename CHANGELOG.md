@@ -13,6 +13,9 @@ All notable changes to this project will be documented in this file.
   over 250 lines of JSON, mostly fixed-shape semantics text that repeats on every scan
 
 ### Added
+- `org_context.cli list --counts` adds each project's evidence, dependency and capability counts
+  and `rescan_recommended`. `docs/CURSOR_MCP.md` gained a "What is indexed" section (which file
+  paths produce each `find_capabilities` role) and the tool count per server flag.
 - `inventory_status` and `list_projects` report `db_file` (additive): the database's own file
   name, not its path, alongside each project's `project_id`, `scan_root` and `commit`, so an agent
   can tell apart two workspaces that register an MCP server under the same name against two
@@ -186,6 +189,18 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- `find_capabilities` with a `role` and no query words labelled every result `match_basis:
+  declared_text` with empty `matched_fields`, claiming a text match that never happened; those
+  results now carry `match_basis: role_only` (#74).
+- `find_capabilities` with a `role` and a query that has no letters or digits (`"--"`) returned
+  every capability of the role as if it had matched; it is now rejected as it is without a role.
+  An unknown argument is named in the error instead of being reported as a missing `query` (#74).
+- The README, `docs/CAPABILITY_MANIFEST.md` and the discovery skill documented `query` as required
+  for `find_capabilities`; it is optional when `role` is given. `docs/CURSOR_MCP.md` "What is
+  indexed" now lists the `plugin`, `browser-extension` and `project` roles and every CI workflow
+  path. `tests/test_docs_match_code.py` now checks every number in a tool-count sentence (not only
+  the first, and across a line wrap), compares each documented tool signature with its
+  `inputSchema`, and takes the roles it checks from `capability_sources` (#75).
 - npm install-time scripts are reported: a `package.json` `preinstall`, `install`, `postinstall` or
   `prepare` script is a `partial_structures` entry (`npm install script: <name>`); its command is
   never stored. Found in a pilot where a `postinstall` piping a download into a shell was reported
