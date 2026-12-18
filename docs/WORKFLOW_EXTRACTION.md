@@ -56,7 +56,9 @@ expansion, conditions or matrix).
   or bracket that never closes before the end of the file (invalid YAML) skips
   the rest of the file, as nothing after it can be parsed safely; when
   that text looks like install commands it is counted as
-  `ci_install_unterminated_scalar`.
+  `ci_install_unterminated_scalar`. The declared CI surface (jobs, steps, actions)
+  loses the same rest of the file, and counts it as `ci_surface_unterminated_scalar`
+  whatever the text.
 - **Shell lines:** comments dropped, `\` continuations joined (up to 20 lines),
   split on `&&`, `||`, `;`, `|`; leading `sudo` and `NAME=value` dropped.
 - **Launchers:** `pip`, `python -m pip` and `py -m pip` (the Windows launcher, also

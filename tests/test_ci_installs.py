@@ -706,7 +706,8 @@ class HonestCoverageTests(ScanCase):
         )
         result = cli.scan(self.db, self.repo)
         self.assertEqual(
-            self.omitted(result, GH), {"ci_install_unterminated_scalar": 1}
+            self.omitted(result, GH),
+            {"ci_install_unterminated_scalar": 1, "ci_surface_unterminated_scalar": 1},
         )
         self.assertEqual(self.find("hidden"), [])
 

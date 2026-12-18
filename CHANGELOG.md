@@ -186,6 +186,16 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- Five input forms that were dropped without a stored row or a counted note are now counted
+  (#65-#69): a `plugin.json`/`marketplace.json` `name`, `version` or `description` that is not a
+  string (`field_wrong_type`) and a `plugins[]` entry without a string name
+  (`plugin_entry_unreadable`); a workflow `uses` step written with a quoted key (`"uses":`, now
+  listed) or as a flow mapping (`- {uses: x@v4}`, `unsupported_expression`); an unclosed quote or
+  bracket that hides the rest of a workflow or pipeline from its CI surface
+  (`ci_surface_unterminated_scalar`); a blank or `#` pyproject dependency entry
+  (`unsupported_expression`). Extension manifests and skill files above the 256-candidate cap are
+  now cut in path order rather than directory order, so the same files are indexed on every
+  machine, and the rest are skipped as `candidate_limit`
 - npm install-time scripts are reported: a `package.json` `preinstall`, `install`, `postinstall` or
   `prepare` script is a `partial_structures` entry (`npm install script: <name>`); its command is
   never stored. Found in a pilot where a `postinstall` piping a download into a shell was reported

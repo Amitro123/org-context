@@ -187,8 +187,11 @@ def _migrate_dependency_specs(db):
 def workflow_actions(text, notes):
     """Lexically list `uses:` values; unparsed values are counted, never stored."""
     actions = []
-    for match in re.finditer(r"^\s*-?\s*uses:[ \t]*(.*)$", text, re.MULTILINE):
-        value = re.sub(r"\s+#.*$", "", match[1]).strip()
+    # A block key: `uses:`, `"uses":` or `'uses' :`, as YAML allows.
+    for match in re.finditer(
+        r"""^\s*-?\s*(["']?)uses\1[ \t]*:[ \t]*(.*)$""", text, re.MULTILINE
+    ):
+        value = re.sub(r"\s+#.*$", "", match[2]).strip()
         quoted = re.fullmatch(r'(["\'])(.*)\1', value)
         if quoted:
             value = quoted[2].strip()
@@ -198,6 +201,10 @@ def workflow_actions(text, notes):
             notes["dynamic_action_reference"] += 1
         else:
             notes["unsupported_expression"] += 1
+    # A flow mapping (`- {uses: x@v4}`) is not read; its `uses` key is counted, never lost.
+    flow = len(re.findall(r"""[{,][ \t]*(["']?)uses\1[ \t]*:""", text))
+    if flow:
+        notes["unsupported_expression"] += flow
     return actions
 
 
@@ -269,11 +276,18 @@ def project_name(root, git_info):
     return f"{root.parents[depth - 1].name}/{prefix}"
 
 
-def spec_item(raw, scope, notes):
+def spec_item(raw, scope, notes, *, blank_is_entry=False):
+    """One requirement as a row, or None with the reason counted in ``notes``.
+
+    A requirements.txt line has its comments stripped and may be blank; a pyproject list entry
+    is a declaration either way, so a blank or comment-like one (``blank_is_entry``) is counted.
+    """
     if not isinstance(raw, str):
         raise SourceFormatError("dependency entry is not text")
     value = raw.strip()
     if not value or value.startswith("#"):
+        if blank_is_entry or value:
+            notes["unsupported_expression"] += 1
         return None
     if value.startswith("-"):
         notes["directive"] += 1
@@ -365,14 +379,14 @@ def parse_with_notes(
         for raw in require_list(
             project.get("dependencies", []), "project.dependencies"
         ):
-            item = spec_item(raw, "runtime", notes)
+            item = spec_item(raw, "runtime", notes, blank_is_entry=True)
             if item:
                 result.append(item)
         for group, items in require_table(
             project.get("optional-dependencies", {}), "optional-dependencies"
         ).items():
             for raw in require_list(items, "optional dependency group"):
-                item = spec_item(raw, "optional:" + group, notes)
+                item = spec_item(raw, "optional:" + group, notes, blank_is_entry=True)
                 if item:
                     result.append(item)
         for group, items in sorted(
@@ -392,7 +406,7 @@ def parse_with_notes(
                     else:
                         notes["unsupported_expression"] += 1
                     continue
-                item = spec_item(raw, scope, notes)
+                item = spec_item(raw, scope, notes, blank_is_entry=True)
                 if item:
                     result.append(item)
         dynamic = project.get("dynamic", [])
@@ -589,6 +603,14 @@ def _plugin_summary(path, doc, omitted):
     ``source``): the marketplace path once truncated without recording it.
     """
     summary = {}
+    wrong_type = sum(
+        k in doc and not isinstance(doc[k], str)
+        for k in ("name", "version", "description")
+    )
+    if wrong_type:
+        omitted.append(
+            {"path": path, "reason": "field_wrong_type", "count": wrong_type}
+        )
     for k in ("name", "version", "description"):
         if isinstance(doc.get(k), str):
             summary[k] = doc[k][:MAX_MANIFEST_TEXT]
@@ -861,6 +883,16 @@ def scan(
                         if isinstance(x, dict) and isinstance(x.get("name"), str)
                     ]
                     summary["plugin_names"] = all_names[:MAX_PLUGIN_NAMES]
+                    unreadable = len(doc["plugins"]) - len(all_names)
+                    if unreadable:
+                        # not an object, or no string name: listed nowhere, so counted
+                        omitted.append(
+                            {
+                                "path": name,
+                                "reason": "plugin_entry_unreadable",
+                                "count": unreadable,
+                            }
+                        )
                     long_names = sum(
                         len(x["name"]) > MAX_MANIFEST_TEXT
                         for x in doc["plugins"]
@@ -904,7 +936,12 @@ def scan(
                 )
                 kind = "workflow"
                 method = "bounded_lexical_extraction"
-                ci_surfaces.append((name, eid, ci_surface.extract(text, "github")))
+                surface = ci_surface.extract(text, "github")
+                if surface["unterminated_scalar"]:
+                    notes["ci_surface_unterminated_scalar"] += surface[
+                        "unterminated_scalar"
+                    ]
+                ci_surfaces.append((name, eid, surface))
             elif (
                 "/" not in name
                 and name.startswith("azure-pipelines")
@@ -914,7 +951,12 @@ def scan(
                 method = "bounded_lexical_extraction"
                 workflow_refs[name] = pipeline_metadata(text)
                 workflow_mentions[name] = path_mentions(text)
-                ci_surfaces.append((name, eid, ci_surface.extract(text, "azure")))
+                surface = ci_surface.extract(text, "azure")
+                if surface["unterminated_scalar"]:
+                    notes["ci_surface_unterminated_scalar"] += surface[
+                        "unterminated_scalar"
+                    ]
+                ci_surfaces.append((name, eid, surface))
             elif name == MANIFEST_FILENAME:
                 caps.extend(
                     (pid, *c, eid)

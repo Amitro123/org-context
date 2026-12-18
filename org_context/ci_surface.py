@@ -158,9 +158,14 @@ def _clean(text):
     return text[: MAX_TEXT - 1].rstrip() + "…" if len(text) > MAX_TEXT else text
 
 
-def _walk(text):
+def _walk(text, lost=None):
     """Yield (tokens, scalar) for each mapping key: tokens are 'I' for a sequence item and
-    'K:<key>' for a key, from the document root; scalar is the key's single-line value, or ''."""
+    'K:<key>' for a key, from the document root; scalar is the key's single-line value, or ''.
+
+    An unterminated quoted or flow scalar (invalid YAML) hides the rest of the file; it is
+    counted in ``lost["unterminated_scalar"]``, as ci_installs counts it, never lost silently."""
+    if lost is None:
+        lost = Counter()
     lines = text.splitlines()
     stack: list[Any] = []
     i = 0
@@ -184,7 +189,9 @@ def _walk(text):
             if dashes and _BLOCK_SCALAR.fullmatch(item):
                 _, i = ci._consume_block(lines, i, dashes[-1])
             elif item[:1] in ('"', "'", "[", "{"):
-                i, _, _ = ci._opaque_end(item, lines, i)
+                i, _, closed = ci._opaque_end(item, lines, i)
+                if not closed:
+                    lost["unterminated_scalar"] += 1
             elif dashes:
                 yield [t for _, t in stack] + ["V"], item
             continue
@@ -201,7 +208,9 @@ def _walk(text):
             yield tokens, scalar[1:-1]
             continue
         if scalar[:1] in ("'", '"', "[", "{"):
-            end, multiline, _ = ci._opaque_end(scalar, lines, i)
+            end, multiline, closed = ci._opaque_end(scalar, lines, i)
+            if not closed:
+                lost["unterminated_scalar"] += 1
             if multiline:
                 i = end
                 yield tokens, ""
@@ -367,7 +376,8 @@ def extract(text, flavor):
     """The declared surface of one workflow (flavor "github") or pipeline ("azure")."""
     out = _Surface()
     handler = _github if flavor == "github" else _azure
-    for tokens, scalar in _walk(text):
+    lost: Counter[str] = Counter()
+    for tokens, scalar in _walk(text, lost):
         handler(tokens, scalar, out)
     for body in ci._script_bodies(text, flavor, Counter()):
         for line in ci.skip_heredocs(ci._logical_lines(body)):
@@ -379,6 +389,7 @@ def extract(text, flavor):
         **{k: list(v) for k, v in out.lists.items()},
         "truncated": dict(sorted(out.truncated.items())),
         "program_target_not_identified": out.target_not_identified,
+        "unterminated_scalar": lost["unterminated_scalar"],
     }
 
 

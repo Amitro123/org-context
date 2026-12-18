@@ -60,6 +60,7 @@ SKIP_REASONS = (
     "field_too_long",
     "duplicate_capability_id",
     "file_limit",
+    "candidate_limit",
 )
 
 _BOM = b"\xef\xbb\xbf"
@@ -392,33 +393,29 @@ def collect_skill_declarations(root, taken_ids, is_safe):
 
     Returns (declarations, coverage_block). ``is_safe`` is ``cli.safe``.
     """
-    candidates: list[Any] = []
-    truncated = False
-    for pattern, role in SKILL_PATTERNS:
-        for path in root.glob(pattern):
-            if len(candidates) >= MAX_SKILL_CANDIDATES:
-                truncated = True
-                break
-            candidates.append((path.relative_to(root).as_posix(), path, role, False))
-        if truncated:
-            break
-    candidates.sort(key=lambda item: item[0])
+    # Every match first, then the cut in path order: cut in glob order, which files survived
+    # depended on the file system's directory order, and the rest were not counted.
+    loaded_found = sorted(
+        (path.relative_to(root).as_posix(), path, role, False)
+        for pattern, role in SKILL_PATTERNS
+        for path in root.glob(pattern)
+    )
+    candidates: list[Any] = loaded_found[:MAX_SKILL_CANDIDATES]
     # Loaded skills first, so a large library never pushes them past the file limit.
-    loaded = {item[0] for item in candidates}
-    library: list[Any] = []
-    for pattern in LIBRARY_PATTERNS:
-        if truncated:
-            break
-        for path in root.glob(pattern):
-            rel = path.relative_to(root).as_posix()
-            if rel in loaded or not library_candidate(rel):
-                continue
-            if len(candidates) + len(library) >= MAX_SKILL_CANDIDATES:
-                truncated = True
-                break
-            library.append((rel, path, "skill", True))
-    library.sort(key=lambda item: item[0])
+    loaded = {item[0] for item in loaded_found}
+    library_found = sorted(
+        {
+            rel: (rel, path, "skill", True)
+            for pattern in LIBRARY_PATTERNS
+            for path in root.glob(pattern)
+            if (rel := path.relative_to(root).as_posix()) not in loaded
+            and library_candidate(rel)
+        }.values()
+    )
+    library: list[Any] = library_found[: MAX_SKILL_CANDIDATES - len(candidates)]
     candidates.extend(library)
+    cut = loaded_found[len(candidates) - len(library) :] + library_found[len(library) :]
+    truncated = bool(cut)
 
     taken = set(taken_ids)
     declarations = []
@@ -466,6 +463,9 @@ def collect_skill_declarations(root, taken_ids, is_safe):
             }
         )
 
+    for rel, *_ in cut:
+        safe_rel = rel.encode("utf-8", "backslashreplace").decode("utf-8")
+        skipped.append({"path": safe_rel, "reason": "candidate_limit"})
     by_reason: dict[Any, Any] = {}
     for item in skipped:
         by_reason[item["reason"]] = by_reason.get(item["reason"], 0) + 1

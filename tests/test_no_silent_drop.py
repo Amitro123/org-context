@@ -247,6 +247,65 @@ def _ci_workflow(r, flavor):
     return "\n".join(lines) + "\n", jobs, steps
 
 
+def _pyproject_entry(r, name):
+    """(entry, stored) for one pyproject dependency string; a skipped form is a note (#69)."""
+    form = r.choice(
+        ["plain", "pin", "extras", "comment", "blank", "marker", "url", "directive"]
+    )
+    if form == "plain":
+        return name, True
+    if form == "pin":
+        return f"{name}>=1.{r.randint(0, 9)}", True
+    if form == "extras":
+        return f"{name}[x]~=2.0", True
+    if form == "comment":
+        return f"#{name}", False
+    if form == "blank":
+        return r.choice(["", "  "]), False
+    if form == "marker":
+        return f"{name}; python_version>'3'", False
+    if form == "directive":
+        return f"-e ./{name}", False
+    return f"{name} @ https://example.invalid/{name}.whl", False
+
+
+def _uses_step(r, i):
+    """(line, listed) for one `uses` step in a random form YAML accepts (#66)."""
+    action = f"org{i}/act{i}@v{r.randint(1, 9)}"
+    form = r.choice(
+        ["block", "quoted-value", "dq-key", "sq-key", "spaced", "flow", "flow-later"]
+    )
+    if form == "block":
+        return f"      - uses: {action}", True
+    if form == "quoted-value":
+        return f'      - uses: "{action}"', True
+    if form == "dq-key":
+        return f'      - "uses": {action}', True
+    if form == "sq-key":
+        return f"      - 'uses' : {action}", True
+    if form == "spaced":
+        return f"      - uses : {action}", True
+    if form == "flow":
+        return f"      - {{uses: {action}}}", False
+    return f"      - {{name: s{i}, uses: {action}}}", False
+
+
+def _plugin_entry(r, i):
+    """(entry, listed) for one marketplace plugins[] entry (#65)."""
+    form = r.choice(["named", "sourced", "no-name", "int-name", "scalar", "null"])
+    if form == "named":
+        return {"name": f"p{i}"}, True
+    if form == "sourced":
+        return {"name": f"p{i}", "source": f"./p{i}"}, True
+    if form == "no-name":
+        return {"source": f"./p{i}"}, False
+    if form == "int-name":
+        return {"name": i}, False
+    if form == "scalar":
+        return f"p{i}", False
+    return None, False
+
+
 class NoSilentDropTests(unittest.TestCase):
     def test_ci_every_job_and_step_is_listed_and_no_value_is(self):
         for seed in range(ITERATIONS):
@@ -258,6 +317,95 @@ class NoSilentDropTests(unittest.TestCase):
                 self.assertEqual(out["jobs"], jobs)
                 self.assertEqual(out["steps"], steps)
                 self.assertNotIn("SECRET", json.dumps(out))
+
+    def test_pyproject_every_entry_is_a_row_or_a_note(self):
+        for seed in range(ITERATIONS):
+            r = random.Random(seed)
+            entries, stored = [], []
+            for i in range(r.randint(1, 8)):
+                entry, kept = _pyproject_entry(r, f"pkg{i}")
+                entries.append(entry)
+                if kept:
+                    stored.append(f"pkg{i}")
+            text = "[project]\nname = 'x'\ndependencies = " + json.dumps(entries)
+            rows, notes, _ = cli.parse_with_notes("pyproject.toml", text)
+            with self.subTest(seed=seed, entries=entries):
+                self.assertEqual([row[1] for row in rows], stored)
+                self.assertEqual(len(rows) + sum(notes.values()), len(entries))
+
+    def test_workflow_every_uses_step_is_listed_or_counted(self):
+        for seed in range(ITERATIONS):
+            r = random.Random(seed)
+            lines, listed, count = ["on: push", "jobs:", "  t:", "    steps:"], 0, 0
+            for i in range(r.randint(1, 6)):
+                line, ok = _uses_step(r, i)
+                lines.append(line)
+                listed += ok
+                count += 1
+            notes = Counter()
+            actions = cli.workflow_actions("\n".join(lines), notes)
+            with self.subTest(seed=seed, text="\n".join(lines)):
+                self.assertEqual(len(actions), listed)
+                self.assertEqual(len(actions) + sum(notes.values()), count)
+
+    def test_marketplace_every_plugin_entry_is_listed_or_counted(self):
+        import tempfile
+
+        for seed in range(min(ITERATIONS, 60)):  # each case is a full scan
+            r = random.Random(seed)
+            plugins, listed = [], 0
+            for i in range(r.randint(0, 8)):
+                entry, ok = _plugin_entry(r, i)
+                plugins.append(entry)
+                listed += ok
+            doc = {"name": "m", "plugins": plugins}
+            if r.random() < 0.3:
+                doc["version"] = r.choice([1, ["1"], {"v": 1}, None])
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / ".claude-plugin" / "marketplace.json"
+                path.parent.mkdir()
+                path.write_text(json.dumps(doc), encoding="utf-8")
+                db = cli.connect(":memory:")
+                try:
+                    result = cli.scan(db, tmp)
+                    content = json.loads(
+                        next(
+                            e["content"]
+                            for e in cli.show(db, result["project_id"])["evidence"]
+                            if e["path"] == ".claude-plugin/marketplace.json"
+                        )
+                    )
+                finally:
+                    db.close()
+            notes = {
+                x["reason"]: x["count"]
+                for x in result["coverage"]["omitted_declarations"]
+                if x["path"] == ".claude-plugin/marketplace.json"
+            }
+            with self.subTest(seed=seed, doc=doc):
+                self.assertEqual(len(content["plugin_names"]), listed)
+                self.assertEqual(
+                    notes.get("plugin_entry_unreadable", 0), len(plugins) - listed
+                )
+                self.assertEqual(
+                    notes.get("field_wrong_type", 0), int("version" in doc)
+                )
+
+    def test_ci_an_unterminated_scalar_is_counted_when_it_hides_steps(self):
+        for seed in range(ITERATIONS):
+            r = random.Random(seed)
+            flavor = r.choice(["github", "azure"])
+            text, jobs, steps = _ci_workflow(r, flavor)
+            lines = text.splitlines()
+            at = r.randrange(len(lines))
+            broken = r.choice(["'", '"', "[", "{"])
+            lines.insert(at, lines[at].split(":", 1)[0] + ": " + broken + "oops")
+            out = ci_surface.extract("\n".join(lines) + "\n", flavor)
+            lost = [s for s in steps if s not in out["steps"]]
+            lost += [j for j in jobs if j not in out["jobs"]]
+            with self.subTest(seed=seed, flavor=flavor, at=at, broken=broken):
+                if lost:
+                    self.assertEqual(out["unterminated_scalar"], 1, lost)
 
     def test_npm_every_install_script_is_reported(self):
         for seed in range(ITERATIONS):
