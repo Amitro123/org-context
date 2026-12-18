@@ -513,5 +513,58 @@ class Utf8FramingTests(SafetyCase):
         self.assertEqual(rows[0]["error"]["code"], -32700)
 
 
+class GraphExportOrderTests(unittest.TestCase):
+    """Two specs of one package in one project: the export lists their edges in one order."""
+
+    # Inserted against the full order (project, ecosystem, name, scope, evidence, spec).
+    ROWS = [
+        ("ev-b", ">=2"),
+        ("ev-a", ">=2"),
+        ("ev-b", ">=1"),
+        ("ev-a", ">=1"),
+    ]
+    EXPECTED = [("ev-a", ">=1"), ("ev-a", ">=2"), ("ev-b", ">=1"), ("ev-b", ">=2")]
+
+    def export(self, *, indexed):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        path = Path(temp.name) / "inventory.db"
+        if not indexed:
+            # A dependencies table without the unique index: SQLite then sorts instead of
+            # walking the index, and rows equal on the ORDER BY keep their insertion order.
+            raw = sqlite3.connect(path)
+            raw.execute(
+                "CREATE TABLE dependencies(project_id TEXT,ecosystem TEXT,name TEXT,"
+                "specification TEXT,scope TEXT,evidence_id TEXT)"
+            )
+            raw.commit()
+            raw.close()
+        db = cli.connect(path)
+        self.addCleanup(db.close)
+        db.execute("INSERT INTO projects(id,name) VALUES('proj-1','sample')")
+        for evidence in ("ev-b", "ev-a"):
+            db.execute(
+                "INSERT INTO evidence(id,project_id,path,sha256,kind,method) "
+                "VALUES(?,?,?,?,?,?)",
+                (evidence, "proj-1", evidence + ".txt", "0" * 64, "manifest", "test"),
+            )
+        for evidence, spec in self.ROWS:
+            db.execute(
+                "INSERT INTO dependencies VALUES('proj-1','pypi','sample-lib',?,"
+                "'runtime',?)",
+                (spec, evidence),
+            )
+        db.commit()
+        return [
+            (e["evidence_id"], e["specification"])
+            for e in cli.graph(db)["edges"]
+            if e["type"] == "DECLARES_DEPENDENCY"
+        ]
+
+    def test_ties_are_broken_by_evidence_and_specification(self):
+        self.assertEqual(self.export(indexed=True), self.EXPECTED)
+        self.assertEqual(self.export(indexed=False), self.EXPECTED)
+
+
 if __name__ == "__main__":
     unittest.main()

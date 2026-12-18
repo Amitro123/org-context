@@ -186,6 +186,14 @@ All notable changes to this project will be documented in this file.
 - Import ordering and shared text_utils module (L-04)
 
 ### Fixed
+- The Read hook (`org-context wiki hook`) cleans every field it renders, not only the claim's
+  statement: the page id, claim id and read path from `graph.json` lose control characters and the
+  block's markers, and anchor lines that are not two integers drop the claim, so a newline or the
+  close marker in a committed `graph.json` can no longer add a line to the hook's block or close it
+  early (#72)
+- `export` (the graph) orders dependency edges by evidence and specification after project, ecosystem,
+  name and scope, as the other dependency readers do, so two specs of one package come out in the
+  same order on every export instead of whatever order the query plan gave ties (#71)
 - npm install-time scripts are reported: a `package.json` `preinstall`, `install`, `postinstall` or
   `prepare` script is a `partial_structures` entry (`npm install script: <name>`); its command is
   never stored. Found in a pilot where a `postinstall` piping a download into a shell was reported

@@ -1382,7 +1382,7 @@ def graph(db: sqlite3.Connection, *, include_content: bool = False) -> dict[str,
             {"source": e["project_id"], "target": e["id"], "type": "HAS_EVIDENCE"}
         )
     for row in db.execute(
-        "SELECT * FROM dependencies ORDER BY project_id,ecosystem,name,scope"
+        "SELECT * FROM dependencies ORDER BY project_id,ecosystem,name,scope,evidence_id,specification"
     ):
         d = dict(row)
         tid = d["ecosystem"] + ":" + d["name"]
