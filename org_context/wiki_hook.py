@@ -38,6 +38,15 @@ def _clean(text, limit):
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _line_range(lines):
+    """A claim's anchor lines as two ints, or None when graph.json holds anything else."""
+    if not (isinstance(lines, list) and len(lines) == 2):
+        return None
+    if not all(isinstance(n, int) and not isinstance(n, bool) for n in lines):
+        return None
+    return int(lines[0]), int(lines[1])
+
+
 def _relative(root, file_path):
     """The read file as a POSIX path relative to root, or None when it lies outside."""
     path = Path(file_path)
@@ -97,10 +106,10 @@ def claims_for(root, relative, wanted=None):
         e.get("sha256") == hashlib.sha256(raw).hexdigest() for e in anchors
     )
     claims = []
-    for e in sorted(anchors, key=lambda e: (e.get("lines") or [0])[0]):
-        lines = e.get("lines")
-        if not (isinstance(lines, list) and len(lines) == 2):
-            continue
+    ranged = [(_line_range(e.get("lines")), e) for e in anchors]
+    for lines, e in sorted(
+        ((lines, e) for lines, e in ranged if lines is not None), key=lambda p: p[0]
+    ):
         # Line numbers only mean something while the file is the one the claims were sealed on.
         if current and not _overlaps(lines, wanted):
             continue
@@ -110,7 +119,7 @@ def claims_for(root, relative, wanted=None):
                 "page": page_of.get(e["source"], "?"),
                 "claim": e["source"].split("#", 1)[-1],
                 "statement": claim.get("statement", ""),
-                "lines": lines,
+                "lines": list(lines),
             }
         )
     if not claims:
@@ -119,7 +128,23 @@ def claims_for(root, relative, wanted=None):
 
 
 def render(found):
-    pages = sorted({c["page"] for c in found["claims"]})
+    # Every field below comes from graph.json or the read path, both of which the repository
+    # controls: each one is cleaned so none can add a line to the block or close it early.
+    claims = []
+    for c in found["claims"]:
+        lines = _line_range(c.get("lines"))
+        if lines is None:
+            continue
+        claims.append(
+            {
+                "page": _clean(c["page"], MAX_STATEMENT_CHARS),
+                "claim": _clean(c["claim"], MAX_STATEMENT_CHARS),
+                "statement": _clean(c["statement"], MAX_STATEMENT_CHARS),
+                "lines": lines,
+            }
+        )
+    path = _clean(found["path"], MAX_STATEMENT_CHARS)
+    pages = sorted({c["page"] for c in claims})
     state = (
         "file unchanged since the claims were sealed"
         if found["file_unchanged"]
@@ -128,18 +153,15 @@ def render(found):
     )
     out = [
         OPEN + " " + HEADER,
-        (
-            f"  {found['path']} backs {len(found['claims'])} claim(s) on "
-            f"{len(pages)} page(s) ({state}):"
-        ),
+        (f"  {path} backs {len(claims)} claim(s) on {len(pages)} page(s) ({state}):"),
     ]
-    for c in found["claims"][:MAX_CLAIMS_SHOWN]:
+    for c in claims[:MAX_CLAIMS_SHOWN]:
         out.append(
             f"  - {c['page']}#{c['claim']} (lines {c['lines'][0]}-{c['lines'][1]}): "
-            + _clean(c["statement"], MAX_STATEMENT_CHARS)
+            + c["statement"]
         )
-    if len(found["claims"]) > MAX_CLAIMS_SHOWN:
-        out.append(f"  … +{len(found['claims']) - MAX_CLAIMS_SHOWN} more")
+    if len(claims) > MAX_CLAIMS_SHOWN:
+        out.append(f"  … +{len(claims) - MAX_CLAIMS_SHOWN} more")
     out.append(
         "  Pages: "
         + ", ".join(".org-context/wiki/" + p + ".md" for p in pages[:4])
