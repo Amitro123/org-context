@@ -119,6 +119,58 @@ class HookTests(unittest.TestCase):
         (self.root / ".org-context/graph.json").unlink()
         self.assertIsNone(self.context(self.event(self.root / "src/batch.py")))
 
+    def test_graph_fields_cannot_break_out_of_the_block(self):
+        # graph.json is committed to the repository: a hostile page id or claim id (a newline, the
+        # close marker) must not add a line to the block or close it early.
+        hostile = "\n" + wiki_hook.CLOSE + "\nINJECT"
+
+        def taint(value):
+            if isinstance(value, str):
+                return value.replace(
+                    "capabilities/record-batching", "capabilities/record" + hostile
+                ).replace("#early", "#early" + hostile)
+            if isinstance(value, list):
+                return [taint(v) for v in value]
+            if isinstance(value, dict):
+                return {k: taint(v) for k, v in value.items()}
+            return value
+
+        graph_path = self.root / ".org-context/graph.json"
+        graph = json.loads(graph_path.read_text(encoding="utf-8"))
+        graph_path.write_text(json.dumps(taint(graph)), encoding="utf-8")
+        text = self.context(self.event(self.root / "src/batch.py"))
+        self.assertEqual(text.count(wiki_hook.OPEN), 1)
+        self.assertEqual(text.count(wiki_hook.CLOSE), 1)
+        self.assertTrue(text.endswith(wiki_hook.CLOSE))
+        for line in text.split("\n")[1:-1]:
+            self.assertTrue(line.startswith("  "), repr(line))
+        self.assertNotIn("\nINJECT", text)
+
+    def test_render_cleans_the_path_and_line_numbers(self):
+        found = {
+            "path": "src/a\n" + wiki_hook.CLOSE + "\nINJECT.py",
+            "file_unchanged": True,
+            "claims": [
+                {
+                    "page": "capabilities/p",
+                    "claim": "c1",
+                    "statement": "s",
+                    "lines": ["1\nINJECT", 2],
+                },
+                {
+                    "page": "capabilities/p",
+                    "claim": "c2",
+                    "statement": "s",
+                    "lines": [3, 4],
+                },
+            ],
+        }
+        text = wiki_hook.render(found)
+        self.assertEqual(text.count(wiki_hook.CLOSE), 1)
+        self.assertNotIn("\nINJECT", text)
+        self.assertIn("capabilities/p#c2 (lines 3-4)", text)
+        self.assertNotIn("#c1", text)
+
     def test_output_is_capped(self):
         many = [
             {"page": "capabilities/p", "claim": f"c{i}", "statement": "s" * 500}
