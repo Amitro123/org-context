@@ -44,6 +44,7 @@ EVIDENCE_METHOD = "bounded_frontmatter_parser"
 DECLARATION_SOURCE = "declared_skill_frontmatter"
 PLUGIN_DECLARATION_SOURCE = "declared_plugin_manifest"
 PLUGIN_EVIDENCE_KIND = "plugin_manifest"
+PLUGIN_ROLE = "plugin"
 FIELDS = ("name", "description", "when_to_use")
 SKIP_REASONS = (
     "invalid_path",
@@ -377,7 +378,7 @@ def plugin_declaration(root, rel, doc):
         raise FrontmatterError("field_too_long")
     return {
         "path": rel,
-        "role": "plugin",
+        "role": PLUGIN_ROLE,
         "component": _component(root, rel),
         # A plugin's own name is the namespace of its skills, so it stays bare: plugin `auditor`
         # and its agent `auditor:auditor` do not collide.

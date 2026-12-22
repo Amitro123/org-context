@@ -98,7 +98,8 @@ command with `--self-test`: it prints the tool names and exits 0
 
 Each `find_capabilities` result says where the query matched (`matched_fields`,
 `matched_by_token`, and a `match_basis` of `declared_text`, `mixed` or
-`paths_and_symbols_only`), so a hit that exists only because a path contains the
+`paths_and_symbols_only`; `role_only` for a role given without query words, which matched
+nothing textually), so a hit that exists only because a path contains the
 word can be told from one whose description says so. Every query token must match; when the
 full matches fit on one page, `partial_matches` lists up to five capabilities whose declared text
 has some of the tokens (labelled as not matches, with `missing_tokens`), ranked by tokens matched,
@@ -133,7 +134,8 @@ holds, when each project was scanned, `rescan_recommended` for scans that predat
 (with the feature each missing field affects), and each wiki's claim freshness; `ready` is
 false when nothing is scanned. Then
 `find_projects_using(technology, ecosystem?, offset?, limit?)`,
-`find_capabilities(query, role?, project_id?, offset?, limit?)` (backed by
+`find_capabilities(query?, role?, project_id?, offset?, limit?)` (`query` is required unless
+`role` is given, which lists every declared capability of that role; backed by
 optional root `org-context.manifest.json` files, Claude Code skill and agent
 frontmatter (`name`, `description`, `when_to_use` only), plugin manifests and browser
 extension manifests; see

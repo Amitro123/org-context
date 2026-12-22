@@ -293,7 +293,8 @@ root's `.github/workflows`: when the scanned root is a subdirectory, its GitHub 
 
 ## 3. MCP tool: `find_capabilities`
 
-`find_capabilities(query, role?, project_id?, offset?, limit?)`:
+`find_capabilities(query?, role?, project_id?, offset?, limit?)`:
+- `query` is required unless `role` is given; a role alone lists every declared capability of that role (`match_basis: role_only`). A query with no letters or digits is rejected, with or without a role.
 - Deterministic case-insensitive token matching over `capability_id`, `component`, `role`, `summary`, `responsibility`, and entrypoint/reference paths and symbols.
 - Executes within one SQLite read snapshot (`SAVEPOINT`), ordered deterministically by `project_id, capability_id` (`limit` `1..20`, default `20`).
 - Returns `manifest_evidence` (manifest path and SHA256, distinct from referenced `file_sha256`), `git_root_relation` / `git_relative_prefix` (preserving monorepo subdirectory identity), `snapshot`, `out_of_scope`, and explicit no-match coverage limits.
@@ -306,7 +307,8 @@ Every `find_capabilities` result carries `matched_fields` (any of `capability_id
 `component`, `role`, `summary`, `responsibility`, `entrypoint_path`,
 `entrypoint_symbol`, `reference_path`), `matched_by_token` and `match_basis`:
 `declared_text` when every token is in the id, component, role, summary or
-responsibility; `paths_and_symbols_only` when no token is; `mixed` otherwise. Which
+responsibility; `paths_and_symbols_only` when no token is; `mixed` otherwise;
+`role_only`, with no `matched_fields`, when a role is given without query words. Which
 capabilities match is unchanged (tokens are substrings of declared text, paths and
 symbols); the report only shows why, so a path-only hit is not read as a statement
 about what the capability does.

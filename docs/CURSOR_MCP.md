@@ -86,7 +86,15 @@ path, or in an `org-context.manifest.json` that names the role directly. By file
   or, for a skill library outside those load paths, `*/SKILL.md`, `*/*/SKILL.md` or
   `*/*/*/SKILL.md` (`load_status: outside_claude_code_load_paths`)
 - `role: agent` — `agents/*.md`, `plugins/*/agents/*.md` or `.claude/agents/*.md`
-- `role: ci-workflow` — `.github/workflows/*.yml`/`*.yaml` or `azure-pipelines*.yml`/`*.yaml`
+- `role: ci-workflow` — `.github/workflows/*.yml`, `.github/workflows/*.yaml`,
+  `azure-pipelines.yml`, `azure-pipelines.yaml`, `azure-pipelines-*.yml` or `azure-pipelines-*.yaml`
+- `role: plugin` — `.claude-plugin/plugin.json`, `plugins/*/.claude-plugin/plugin.json` or
+  `plugins/*/plugin.json` (name and description only)
+- `role: browser-extension` — `manifest.json`, `*/manifest.json`, `*/*/manifest.json` or
+  `*/*/*/manifest.json` with `manifest_version` 2 or 3 (name, description and declared permissions)
+- `role: project` — at most one per scanned root: the description of a root `pyproject.toml` or
+  `package.json`, and the README's title and opening prose when the scan opts in
+  (`scan --index-readme-summary`)
 
 An `org-context.manifest.json` at the scan root is a separate, independent source: its `role`
 field is free text the repository author writes, not limited to the list above. A repository can
